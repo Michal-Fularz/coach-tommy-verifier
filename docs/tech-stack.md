@@ -1,0 +1,58 @@
+# Tech stack & data pipeline
+
+## Architecture
+
+The app is a **single static page** — no server, no build step, no
+framework. It runs from `file://` or GitHub Pages and works fully offline:
+
+- `verifier.html` — the entire application: UI, matching algorithm (HMM /
+  Viterbi), cut detection and rendering, in vanilla JavaScript.
+- `index.html` — the Coach Tommy Random landing page linking the tools.
+- `vendor/leaflet/` — vendored Leaflet (CSS + JS + images); no CDN, so the
+  map works without internet.
+- `tiles/` — OSM raster tiles (zooms 10–16) covering the event area,
+  committed for GitHub Pages (~41 MB per event).
+- `data.js` — generated bundle of course + rider tracks.
+- `roads.js` — generated bundle of OSM road polylines.
+
+## Data pipeline (Python 3, standard library only)
+
+```
+data/events/<event>/*.gpx   raw tracks (export_tracks.py downloads from api.sledzkropki.pl)
+        |  build_data.py
+        v
+data.js                     bundled tracks for the app
+        |  download_roads.py  (Overpass API, roads around the event area)
+        v
+roads.js                    road network for cut confidence
+        |  download_tiles.py (OSM raster tiles, ~41 MB per event)
+        v
+tiles/                      offline map tiles (committed for GitHub Pages)
+```
+
+Scripts:
+
+| Script | Purpose |
+|---|---|
+| `build_data.py` | Parses event GPX files into `data.js`. A course GPX is any file starting with `course`; riders are `<bib>_<Name>.gpx`. Drops fixes without timestamps. |
+| `download_roads.py` | Queries the Overpass API for the highway network in the course bounding box padded by ~0.02° (~2 km); writes `roads.js`. |
+| `download_tiles.py` | Downloads OSM raster tiles for the bounds of everything in `data.js` padded by ~3 km, zooms 10–16; writes `tiles/`. |
+| `data/events/<event>/export_tracks.py` | Per-event downloader for participant tracks from sledzkropki.pl. |
+
+All three pipeline scripts are idempotent and can be re-run; road and tile
+downloads are rate-limited with sleeps.
+
+## Hosting
+
+GitHub Pages serves the repository root at
+<https://michal-fularz.github.io/coach-tommy-verifier/>. Because `data.js`,
+`roads.js` and `tiles/` are committed, a deploy needs no build — push and
+the site is live.
+
+## Adding an event
+
+1. `python3 data/events/<event>/export_tracks.py` (or copy GPX files in,
+   named `<bib>_<Name>.gpx` plus a `course*.gpx`)
+2. `python3 build_data.py`
+3. `python3 download_roads.py data/events/<event>`
+4. `python3 download_tiles.py`
