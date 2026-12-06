@@ -23,6 +23,9 @@ import fit_reader
 NS = {"g": "http://www.topografix.com/GPX/1/1"}
 HERE = Path(__file__).resolve().parent
 DEFAULT_EVENTS = HERE / "data" / "events"
+# bundled first, so the verifier's dropdown starts with it and loads it by
+# default (the app loads VERIFIER_EVENTS[0])
+DEFAULT_EVENT = "zimowy_szwung_2026_50"
 
 
 def parse_gpx(path):
@@ -112,7 +115,8 @@ def bundle_event(event_dir):
 
 def main():
     dirs = [Path(a) for a in sys.argv[1:]] or sorted(
-        d for d in DEFAULT_EVENTS.iterdir() if d.is_dir()
+        (d for d in DEFAULT_EVENTS.iterdir() if d.is_dir()),
+        key=lambda d: (d.name != DEFAULT_EVENT, d.name),
     )
     events = [e for d in dirs if (e := bundle_event(d))]
     out = HERE / "data.js"

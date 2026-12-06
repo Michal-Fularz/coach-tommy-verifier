@@ -12,8 +12,10 @@ and detects **corner cuts** with a confidence classification.
 ## Usage
 
 No server or build step — just open `verifier.html` in a browser (or the
-landing page `index.html`). Map tiles, course data (`data.js`) and OSM roads
-(`roads.js`) are loaded locally, so it works offline.
+landing page `index.html`). Course data (`data.js`) and OSM roads
+(`roads.js`) are loaded locally; map tiles come from the separate
+[coach-tommy-tiles](https://github.com/Michal-Fularz/coach-tommy-tiles)
+Pages site, so the map needs internet.
 
 Pick an event, then select a rider in the sidebar. The map shows the official
 course (dark line), the rider's track, and any skipped course sections. The

@@ -150,7 +150,9 @@ function otsu(devs) {
 }
 
 const map = L.map("map", { preferCanvas: true });
-L.tileLayer("tiles/{z}/{x}/{y}.png", {
+// tiles live in the coach-tommy-tiles repo served by its own GitHub Pages;
+// VERIFIER_TILE_URL (e.g. set from a local file) overrides for offline use
+L.tileLayer(window.VERIFIER_TILE_URL || "https://michal-fularz.github.io/coach-tommy-tiles/tiles/{z}/{x}/{y}.png", {
   minZoom: 10, maxNativeZoom: 16, maxZoom: 18,
   attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
