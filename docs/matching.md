@@ -143,17 +143,33 @@ median cadence, warning when the file is not ~1 s data or when course
 coverage drops below 50 % (likely wrong file for that rider).
 
 Strava strips all timestamps from GPX exports of another athlete's
-activity, so untimed exports are supported: the points' timestamps are
-reconstructed by projecting each uploaded fix onto the rider's platform
-track (grid-indexed nearest projection, rejected if any fix sits more
-than 150 m from it), converting to distance along that track, and
-interpolating time over path distance piecewise-linearly from the
-platform fixes. The reconstruction assumes both tracks are the same ride
-at roughly constant pace between platform fixes; times are forced
-monotonic.
+activity, so untimed exports are supported: the uploaded points are
+aligned to the rider's platform track with a monotonic dynamic program —
+the upload walks forward, the platform index never goes backwards, and
+each step costs the spatial distance plus a progress-mismatch penalty
+(the difference between the platform's path progress over the step and
+the upload's own step distance, asymmetrically weighted: the platform
+advancing while the upload stands still is the signature of fixes
+carried along the wrong lap and is penalized 20× harder than the
+reverse). Both ends of the alignment are anchored to the platform's
+ends. The progress penalty is what keeps loop courses honest: they pass
+within meters of themselves, so spatial cost alone cannot tell the
+first visit from the second, while a lap-sized progress jump pays a
+lap-sized penalty. Each fix's time then interpolates on its matched
+platform segment, and times are forced monotonic. Alignment fails —
+with a clear message — when more than 5 % of fixes land more than
+150 m from the platform track (wrong rider or file). The
+reconstruction assumes both tracks are the same ride at roughly
+constant pace between platform fixes, and re-uploads always align
+against the original platform track, never a previously uploaded one.
+One known limit: inside a long standstill (hours waiting at a start pen,
+or a long mid-ride stop) the time of individual fixes is unrecoverable
+from GPS — a few fixes there can end up minutes off before the alignment
+re-syncs; isolated wrong-pass spikes are repaired, but stand-boundary
+blocks are left as-is. They do not affect cut detection on moving data.
 
-Dense tracks change the results in two systematic ways, both toward the
-truth:
+Dense tracks change the results in three systematic ways, all toward the
+truth (with one caveat on small cuts):
 
 - **Bracketing tightens.** With ~30 s platform fixes, the bracketing fixes
   around a skipped section sit far from its true entry/exit, so `pathLen`

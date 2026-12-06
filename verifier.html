@@ -170,6 +170,8 @@ const CONF_COLOR = { confirmed: "#8b0000", probable: "#ffb74d", uncertain: "#ffb
 // identity so badges and statuses survive event switches without
 // colliding across events that share name+bib.
 const uploaded = new WeakMap();
+// rider object -> original platform points, for untimed reconstruction
+const platformTracks = new WeakMap();
 
 // parse a Strava export (GPX or TCX) into the app's point format
 // [lat, lng, ele, unix_ts, speed]. Exports of another athlete's activity
@@ -229,58 +231,110 @@ function medianCadence(pts) {
 }
 
 // Reconstruct timestamps for an untimed export: both tracks cover the same
-// ride, so project each uploaded point onto the platform track's polyline
-// (grid-indexed), convert to distance along it, and interpolate time over
-// that distance piecewise-linearly from the platform fixes. Returns an
-// array of unix seconds aligned with pts, or null if alignment fails.
+// ride, so align them with a monotonic dynamic program (upload index walks
+// forward, platform index never goes backwards). The transition cost penal-
+// izes progress mismatch — the difference between platform path progress and
+// upload step distance, asymmetrically weighted — on top of the spatial
+// distance, because loop courses pass within meters of themselves: spatial
+// cost alone cannot tell the first visit from the second, but progress
+// consistency can (a lap-sized jump pays a lap-sized penalty). Both ends of
+// the alignment are anchored to the platform's ends.
+// The inner minimization over the predecessor platform index decomposes into
+// a two-pointer prefix-min (predecessor behind in progress) plus a monotone
+// deque (predecessor ahead), so the whole alignment stays O(m·n).
+// The fix's time then interpolates on the matched platform segment.
+// Returns an array of unix seconds aligned with pts, or null if alignment
+// fails (more than 5% of fixes land >150 m from their matched platform fix).
 function reconstructTimes(pts, platform) {
-  const n = platform.length;
-  if (n < 2 || platform[0][3] == null || platform[n - 1][3] == null) return null;
-  const D = [0];
-  for (let i = 1; i < n; i++)
-    D.push(D[i - 1] + hav(platform[i - 1][0], platform[i - 1][1], platform[i][0], platform[i][1]));
-  const CELL = 0.005, idx = new Map();
-  for (let k = 0; k < n - 1; k++) {
-    const a = platform[k], b = platform[k + 1];
-    const x0 = Math.round(Math.min(a[0], b[0]) / CELL), x1 = Math.round(Math.max(a[0], b[0]) / CELL);
-    const y0 = Math.round(Math.min(a[1], b[1]) / CELL), y1 = Math.round(Math.max(a[1], b[1]) / CELL);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-      const key = x + ":" + y;
-      (idx.get(key) || idx.set(key, []).get(key)).push(k);
-    }
-  }
-  const out = new Array(pts.length);
-  let prevT = -Infinity;
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i];
-    const cx = Math.round(p[0] / CELL), cy = Math.round(p[1] / CELL);
-    let best = Infinity, bd = 0;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const l = idx.get((cx + dx) + ":" + (cy + dy));
-      if (!l) continue;
-      for (const k of l) {
-        const a = platform[k], b = platform[k + 1];
-        const midLat = rad((a[0] + b[0]) / 2);
-        const sx = (b[1] - a[1]) * Math.cos(midLat), sy = b[0] - a[0];
-        const px = (p[1] - a[1]) * Math.cos(midLat), py = p[0] - a[0];
-        const L2 = sx * sx + sy * sy;
-        const t = L2 ? Math.max(0, Math.min(1, (px * sx + py * sy) / L2)) : 0;
-        const d = hav(p[0], p[1], a[0] + t * sy, a[1] + t * (b[1] - a[1]));
-        if (d < best) { best = d; bd = D[k] + t * (D[k + 1] - D[k]); }
+  const n = platform.length, m = pts.length;
+  if (n < 2 || m < 2 || platform[0][3] == null || platform[n - 1][3] == null) return null;
+  const dist = (u, p) => {
+    const midLat = rad((u[0] + p[0]) / 2);
+    const dx = (u[1] - p[1]) * Math.cos(midLat), dy = u[0] - p[0];
+    return Math.sqrt(dx * dx + dy * dy) * 111320;
+  };
+  const D = new Float64Array(n);   // cumulative platform path distance
+  for (let k = 1; k < n; k++)
+    D[k] = D[k - 1] + hav(platform[k - 1][0], platform[k - 1][1], platform[k][0], platform[k][1]);
+  const LH = 20, LL = 1;           // asymmetric progress-mismatch weights: the
+                                   // platform advancing while the upload stands
+                                   // (under-progress) is the signature of fixes
+                                   // carried along the wrong lap and costs 20x
+                                   // more than the reverse
+  const from = new Uint16Array(m * n);
+  let prev = new Float64Array(n), cur = new Float64Array(n);
+  for (let j = 0; j < n; j++) prev[j] = dist(pts[0], platform[j]) + LH * D[j];
+  for (let i = 1; i < m; i++) {
+    const du = dist(pts[i - 1], pts[i]);
+    // progress mismatch x = D[j]-D[j']-du splits the inner minimization:
+    // region A (x >= 0, j' <= ja with D[ja] <= D[j]-du): penalty LH*x
+    //   -> prefix min of prev[j'] - LH*D[j'], two-pointer split ja
+    // region B (x < 0): penalty LL*(-x)
+    //   -> sliding-window min of prev[j'] + LL*D[j'], monotone deque
+    let ja = -1, pmA = Infinity, argA = 0;
+    const deque = [];
+    let head = 0;
+    for (let j = 0; j < n; j++) {
+      const A = D[j] - du;
+      while (ja + 1 < n && D[ja + 1] <= A) {
+        ja++;
+        const v = prev[ja] - LH * D[ja];
+        if (v < pmA) { pmA = v; argA = ja; }
       }
+      const vb = prev[j] + LL * D[j];
+      while (deque.length > head && prev[deque[deque.length - 1]] + LL * D[deque[deque.length - 1]] >= vb) deque.pop();
+      deque.push(j);
+      while (deque.length > head && deque[head] <= ja) head++;
+      const costA = ja >= 0 ? pmA + LH * (D[j] - du) : Infinity;
+      const costB = deque.length > head
+        ? prev[deque[head]] + LL * D[deque[head]] + LL * (du - D[j]) : Infinity;
+      if (costA <= costB) { cur[j] = dist(pts[i], platform[j]) + costA; from[i * n + j] = argA; }
+      else { cur[j] = dist(pts[i], platform[j]) + costB; from[i * n + j] = deque[head]; }
     }
-    // rider must have been near the platform path at every uploaded fix
-    if (!isFinite(best) || best > 150) return null;
-    bd = Math.max(0, Math.min(bd, D[n - 1]));
-    let lo = 0, hi = n - 1;
-    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (D[m] <= bd) lo = m; else hi = m - 1; }
-    const k1 = Math.min(lo + 1, n - 1);
-    let t = D[k1] > D[lo]
-      ? platform[lo][3] + (platform[k1][3] - platform[lo][3]) * (bd - D[lo]) / (D[k1] - D[lo])
-      : platform[lo][3];
-    if (t < prevT) t = prevT;   // enforce monotonic time
+    const tmp = prev; prev = cur; cur = tmp;
+  }
+  // backtrack from the best end state (end anchored to the platform's end)
+  const Dn = D[n - 1];
+  let jEnd = 0;
+  for (let j = 1; j < n; j++) if (prev[j] + LL * (Dn - D[j]) < prev[jEnd] + LL * (Dn - D[jEnd])) jEnd = j;
+  const jmap = new Array(m);
+  let j = jEnd;
+  for (let i = m - 1; i >= 0; i--) {
+    jmap[i] = j;
+    if (i > 0) j = from[i * n + j];
+  }
+  // guard: the upload must actually follow the platform track
+  let far = 0;
+  for (let i = 0; i < m; i++) if (dist(pts[i], platform[jmap[i]]) > 150) far++;
+  if (far > 0.05 * m) return null;
+  // interpolate time on the matched platform segment
+  const out = new Array(m);
+  let prevT = -Infinity;
+  for (let i = 0; i < m; i++) {
+    const k = jmap[i];
+    let t;
+    if (k >= n - 1) t = platform[n - 1][3];
+    else {
+      const a = platform[k], b = platform[k + 1];
+      const midLat = rad((a[0] + b[0]) / 2);
+      const sx = (b[1] - a[1]) * Math.cos(midLat), sy = b[0] - a[0];
+      const px = (pts[i][1] - a[1]) * Math.cos(midLat), py = pts[i][0] - a[0];
+      const L2 = sx * sx + sy * sy;
+      const f = L2 ? Math.max(0, Math.min(1, (px * sx + py * sy) / L2)) : 0;
+      t = a[3] + f * (b[3] - a[3]);
+    }
+    if (t < prevT) t = prevT;
     prevT = t;
     out[i] = Math.round(t);
+  }
+  // repair isolated single-fix spikes: a fix mapped onto the wrong pass of a
+  // self-crossing course has huge time gaps on both sides while its
+  // neighbours agree with each other; a real cut is a step (one huge gap),
+  // not a spike, so it survives this repair
+  for (let i = 1; i < m - 1; i++) {
+    if (Math.abs(out[i] - out[i - 1]) > 600 && Math.abs(out[i + 1] - out[i]) > 600
+        && Math.abs(out[i + 1] - out[i - 1]) < 120)
+      out[i] = Math.round((out[i - 1] + out[i + 1]) / 2);
   }
   return out;
 }
@@ -297,7 +351,10 @@ function applyUploadedTrack(file) {
   if (!currentRider) return;
   // capture before the async read: the user may switch rider or event meanwhile
   const rider = currentRider, targetEvent = event;
-  const platform = rider.points;   // needed to reconstruct untimed exports
+  // keep the original platform track — a second upload must not align
+  // against a previously uploaded (possibly wrong) track
+  if (!platformTracks.has(rider)) platformTracks.set(rider, rider.points);
+  const platform = platformTracks.get(rider);
   file.text().then(text => {
     const parsed = parseTrackFile(text);
     if (!parsed) {
