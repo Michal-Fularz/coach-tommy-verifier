@@ -142,6 +142,16 @@ riders with `· 1 s`, and the status line shows the parsed fix count and
 median cadence, warning when the file is not ~1 s data or when course
 coverage drops below 50 % (likely wrong file for that rider).
 
+Strava strips all timestamps from GPX exports of another athlete's
+activity, so untimed exports are supported: the points' timestamps are
+reconstructed by projecting each uploaded fix onto the rider's platform
+track (grid-indexed nearest projection, rejected if any fix sits more
+than 150 m from it), converting to distance along that track, and
+interpolating time over path distance piecewise-linearly from the
+platform fixes. The reconstruction assumes both tracks are the same ride
+at roughly constant pace between platform fixes; times are forced
+monotonic.
+
 Dense tracks change the results in two systematic ways, both toward the
 truth:
 
@@ -160,6 +170,12 @@ truth:
   is satisfied by real 1 s recordings, so a shortcut that follows an OSM
   road classifies as `confirmed` instead of being demoted to `probable`
   for sparse tracking.
+- **Small cuts can disappear.** Dense fixes hug the course at the cut's
+  entry/exit, so the 30 m coverage tolerance marks the first and last
+  ~30 m of the skipped arc covered. A cut whose uncovered middle then
+  falls below the 50 m `CUT_MIN_ARC` gate is no longer reported — small
+  corner cuts (<~100 m arc) may need the platform track or manual
+  inspection, while larger cuts are reported with honest numbers.
 
 ## Known limitations
 
