@@ -36,9 +36,9 @@ Scripts:
 
 | Script | Purpose |
 |---|---|
-| `build_data.py` | Parses event GPX and FIT files into `data.js`. A course track is any file starting with `course`; riders are `<bib>_<Name>.gpx`/`.fit` (FIT parsed by `fit_reader.py`, stdlib only). Drops fixes without timestamps. |
-| `download_roads.py` | Queries the Overpass API for the highway network in the course bounding box padded by ~0.02° (~2 km); writes `roads.js`. |
-| `download_tiles.py` | Downloads OSM raster tiles for the bounds of everything in `data.js` padded by ~3 km, zooms 10–16; writes `tiles/`. |
+| `build_data.py` | Parses event GPX and FIT files into `data.js`. A course track is any file starting with `course`; riders are `<bib>_<Name>.gpx`/`.fit` (FIT parsed by `fit_reader.py`, stdlib only). Drops fixes without timestamps. An event with no rider files gets one synthetic "perfect match" rider (bib 0, "Upload GPX here") built from the course — select it and upload a GPX to verify a single track. |
+| `download_roads.py` | Queries the Overpass API for the highway network in the course bounding box padded by ~0.02° (~2 km); writes `roads.js`, keyed by event name and merged with existing entries (legacy flat-array files are migrated). |
+| `download_tiles.py` | Downloads OSM raster tiles for the bounds of each event in `data.js` padded by ~3 km (per event, so distant events don't tile the corridor between them), zooms 10–16; writes `tiles/`. |
 | `data/events/<event>/export_tracks.py` | Per-event downloader for participant tracks from sledzkropki.pl. |
 
 All three pipeline scripts are idempotent and can be re-run; road and tile

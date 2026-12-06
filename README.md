@@ -27,6 +27,12 @@ detection re-run on the dense track. Exports of another athlete's
 activity have no timestamps (Strava strips them); they are reconstructed
 automatically by aligning the file with that rider's platform track.
 
+Events without participant tracking have a single **Upload GPX here** rider
+—a copy of the course, i.e. a perfect match. Select it and upload a GPX to
+check one track against the course; an untimed export is aligned against
+the course itself. Each upload replaces the previous one — reload the page
+to start over.
+
 ## How to read the map
 
 **Track colors** (rider's line):
