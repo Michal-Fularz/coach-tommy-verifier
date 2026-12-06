@@ -165,8 +165,7 @@ against the original platform track, never a previously uploaded one.
 One known limit: inside a long standstill (hours waiting at a start pen,
 or a long mid-ride stop) the time of individual fixes is unrecoverable
 from GPS — a few fixes there can end up minutes off before the alignment
-re-syncs; isolated wrong-pass spikes are repaired, but stand-boundary
-blocks are left as-is. They do not affect cut detection on moving data.
+re-syncs. They do not affect cut detection on moving data.
 
 Dense tracks change the results in three systematic ways, all toward the
 truth (with one caveat on small cuts):

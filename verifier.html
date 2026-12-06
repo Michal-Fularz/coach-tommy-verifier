@@ -261,6 +261,9 @@ function reconstructTimes(pts, platform) {
                                    // (under-progress) is the signature of fixes
                                    // carried along the wrong lap and costs 20x
                                    // more than the reverse
+  // from holds one predecessor index per cell; platform tracks beyond 65535
+  // fixes would overflow it, so refuse those (never seen in practice)
+  if (n > 65535) return null;
   const from = new Uint16Array(m * n);
   let prev = new Float64Array(n), cur = new Float64Array(n);
   for (let j = 0; j < n; j++) prev[j] = dist(pts[0], platform[j]) + LH * D[j];
@@ -276,7 +279,10 @@ function reconstructTimes(pts, platform) {
     let head = 0;
     for (let j = 0; j < n; j++) {
       const A = D[j] - du;
-      while (ja + 1 < n && D[ja + 1] <= A) {
+      // region A only holds predecessors j' < j: j' = j has x = -du <= 0 and
+      // belongs to region B; capping ja at j-1 keeps the j' <= j invariant
+      // even when du = 0 and D is flat (standing sequences)
+      while (ja + 1 <= j && D[ja + 1] <= A) {
         ja++;
         const v = prev[ja] - LH * D[ja];
         if (v < pmA) { pmA = v; argA = ja; }
@@ -326,15 +332,6 @@ function reconstructTimes(pts, platform) {
     if (t < prevT) t = prevT;
     prevT = t;
     out[i] = Math.round(t);
-  }
-  // repair isolated single-fix spikes: a fix mapped onto the wrong pass of a
-  // self-crossing course has huge time gaps on both sides while its
-  // neighbours agree with each other; a real cut is a step (one huge gap),
-  // not a spike, so it survives this repair
-  for (let i = 1; i < m - 1; i++) {
-    if (Math.abs(out[i] - out[i - 1]) > 600 && Math.abs(out[i + 1] - out[i]) > 600
-        && Math.abs(out[i + 1] - out[i - 1]) < 120)
-      out[i] = Math.round((out[i - 1] + out[i + 1]) / 2);
   }
   return out;
 }
