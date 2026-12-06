@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Bundle event GPX tracks into data.js for coach-tommy-verifier.
+"""Bundle event GPX/FIT tracks into data.js for coach-tommy-verifier.
 
 Usage: python3 build_data.py [event_dir ...]
-Each event_dir must contain a course GPX (course_route.gpx or *.gpx whose name
-starts with 'course') and rider GPX files named '<bib>_<Name>.gpx'.
+Each event_dir must contain a course track (course_route.gpx/.fit or a
+*.gpx/*.fit whose name starts with 'course') and rider files named
+'<bib>_<Name>.gpx' or '<bib>_<Name>.fit'. Rider FIT files have no
+waypoints; course waypoints come from GPX course files only (FIT course
+points are not read yet).
 Writes data.js next to this script.
 """
 import json
@@ -12,6 +15,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
+
+import fit_reader
 
 NS = {"g": "http://www.topografix.com/GPX/1/1"}
 HERE = Path(__file__).resolve().parent
@@ -51,23 +56,33 @@ def parse_gpx(path):
     return pts, waypoints
 
 
+def parse_track(path):
+    """Parse a .gpx or .fit file into (points, waypoints)."""
+    if path.suffix.lower() == ".fit":
+        return fit_reader.parse_fit(path), []
+    return parse_gpx(path)
+
+
 def bundle_event(event_dir):
     event_dir = Path(event_dir)
-    gpxs = sorted(event_dir.glob("*.gpx"))
+    tracks = sorted(
+        [*event_dir.glob("*.gpx"), *event_dir.glob("*.fit")],
+        key=lambda p: p.name,
+    )
     course_file = next(
-        (g for g in gpxs if g.name.startswith("course")), None
+        (g for g in tracks if g.name.startswith("course")), None
     )
     if course_file is None:
-        print(f"  ! {event_dir.name}: no course GPX found, skipping")
+        print(f"  ! {event_dir.name}: no course track found, skipping")
         return None
-    course_pts, waypoints = parse_gpx(course_file)
+    course_pts, waypoints = parse_track(course_file)
     riders = []
-    for g in gpxs:
+    for g in tracks:
         if g is course_file:
             continue
-        m = re.match(r"(\d+)_(.+)\.gpx$", g.name)
+        m = re.match(r"(\d+)_(.+)\.(?:gpx|fit)$", g.name)
         bib, name = (m.group(1), m.group(2).replace("_", " ")) if m else ("", g.stem)
-        pts, _ = parse_gpx(g)
+        pts, _ = parse_track(g)
         pts = [p for p in pts if p[3] is not None]
         riders.append({"bib": bib, "name": name, "points": pts})
     print(
