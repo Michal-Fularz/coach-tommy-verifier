@@ -55,9 +55,11 @@ and there is no CI for them:
 
 Committed data currently adds ~40+ MB per event (mostly tiles). If that
 becomes a problem, the planned escape hatch is hosting `tiles/`, `data.js`
-and `roads.js` as GitHub Release assets (raw URLs are CORS-enabled) and
-fetching them at runtime — Google Drive and similar hosts do not work
-because they do not send CORS headers.
+and `roads.js` as GitHub Release assets. Note that Release download URLs
+redirect without CORS headers, so `fetch()` would fail — but the app loads
+`data.js`/`roads.js` via `<script src>` and tiles via Leaflet's `<img>`
+layer, both of which follow redirects and are exempt from CORS. Google
+Drive and similar hosts do not work either way.
 
 ## Hosting
 

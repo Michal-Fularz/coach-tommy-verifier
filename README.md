@@ -39,7 +39,7 @@ stats panel):
 | Light orange | **Potential** cut — check manually (may be an artifact of GPS straight-lining or sparse tracking) |
 
 The dashed red line between the cut's endpoints shows the chord the rider
-actually took. Click a cut polyline (or its chord) for details: time, meters
+actually took. Click a cut section on the map for details: time, meters
 saved, road %, and fix gap. Clicking the rider's track instead shows time,
 kilometers on course, deviation, and speed.
 
