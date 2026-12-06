@@ -58,6 +58,12 @@
     <input type="range" id="tol" min="5" max="60" step="1" value="20" disabled>
     <div>Off-course threshold: <span id="tolVal">auto</span></div>
   </div>
+  <h2>Strava file (1 s GPS)</h2>
+  <div class="ctl">
+    <label for="stravaFile" style="display:block">Replace the selected rider's platform track (~30 s cadence) with a 1 s Strava export. Processed in your browser — the file never leaves your machine.</label>
+    <input type="file" id="stravaFile" accept=".gpx,.tcx" style="margin-top:6px; width:100%" disabled>
+    <div id="stravaStatus" class="note">Select a rider first.</div>
+  </div>
   <h2>Legend</h2>
   <div class="legend">
     <span><i style="background:#1b5e20"></i>on course</span>
@@ -158,6 +164,106 @@ const CUT_RATIO = 1.2;       // cut when course arc between fixes > ratio * ridd
 const CONF_ORDER = { confirmed: 0, probable: 1, uncertain: 2, artifact: 3 };
 // confirmed cuts stand out; everything else is light orange = potential, check manually
 const CONF_COLOR = { confirmed: "#8b0000", probable: "#ffb74d", uncertain: "#ffb74d", artifact: "#ffcc80" };
+
+// riders whose platform track was replaced by an uploaded file:
+// rider object -> { msg, warn } for the status line. Keyed by object
+// identity so badges and statuses survive event switches without
+// colliding across events that share name+bib.
+const uploaded = new WeakMap();
+
+// parse a Strava export (GPX or TCX) into the app's point format
+// [lat, lng, ele, unix_ts, speed]. Points without a valid time or position
+// are dropped; the rest are sorted by time. Returns null on parse failure.
+function parseTrackFile(text) {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) return null;
+  const num = el => el && !isNaN(parseFloat(el.textContent)) ? parseFloat(el.textContent) : null;
+  const pts = [];
+  const seconds = t => {
+    const ms = Date.parse(t.textContent.trim());
+    return isNaN(ms) ? null : Math.round(ms / 1000);
+  };
+  const trkpts = doc.getElementsByTagNameNS("*", "trkpt");
+  if (trkpts.length) {           // GPX
+    for (const p of trkpts) {
+      const latAttr = parseFloat(p.getAttribute("lat"));
+      const lngAttr = parseFloat(p.getAttribute("lon"));
+      if (isNaN(latAttr) || isNaN(lngAttr)) continue;
+      const t = p.getElementsByTagNameNS("*", "time")[0];
+      const ts = t ? seconds(t) : null;
+      if (ts === null) continue;
+      pts.push([latAttr, lngAttr, num(p.getElementsByTagNameNS("*", "ele")[0]), ts, null]);
+    }
+  } else {                       // TCX
+    for (const tp of doc.getElementsByTagNameNS("*", "Trackpoint")) {
+      const lat = num(tp.getElementsByTagNameNS("*", "LatitudeDegrees")[0]);
+      const lng = num(tp.getElementsByTagNameNS("*", "LongitudeDegrees")[0]);
+      const t = tp.getElementsByTagNameNS("*", "Time")[0];
+      const ts = t ? seconds(t) : null;
+      if (lat === null || lng === null || ts === null) continue;
+      pts.push([lat, lng, num(tp.getElementsByTagNameNS("*", "AltitudeMeters")[0]), ts, null]);
+    }
+  }
+  pts.sort((a, b) => a[3] - b[3]);
+  return pts.length ? pts : null;
+}
+
+// median seconds between consecutive fixes — 1 s for device recordings,
+// ~30 s for the platform tracking mode
+function medianCadence(pts) {
+  const dts = [];
+  for (let i = 1; i < pts.length; i++) {
+    const dt = pts[i][3] - pts[i - 1][3];
+    if (dt > 0) dts.push(dt);
+  }
+  if (!dts.length) return Infinity;
+  dts.sort((a, b) => a - b);
+  return dts[dts.length >> 1];
+}
+
+function setStatus(msg, warn) {
+  const el = document.getElementById("stravaStatus");
+  el.textContent = msg;
+  el.style.color = warn ? "#b71c1c" : "";
+}
+
+function riderKey(r) { return r.name + r.bib; }
+
+function applyUploadedTrack(file) {
+  if (!currentRider) return;
+  // capture before the async read: the user may switch rider or event meanwhile
+  const rider = currentRider, targetEvent = event;
+  file.text().then(text => {
+    const pts = parseTrackFile(text);
+    if (!pts) {
+      if (event === targetEvent && currentRider === rider) setStatus(`Could not parse ${file.name} as GPX/TCX (no timed trackpoints).`, true);
+      return;
+    }
+    rider.points = pts;
+    cache.delete(rider);
+    const same = event === targetEvent;
+    if (same) {
+      const row = document.querySelector(`.rider[data-name="${CSS.escape(riderKey(rider))}"]`);
+      if (row) row.querySelector(".bib").textContent = `#${rider.bib} · 1 s`;
+    }
+    const cad = medianCadence(pts);
+    let msg = `${file.name}: ${pts.length} fixes, median cadence ` +
+      (isFinite(cad) ? (cad < 10 ? cad.toFixed(1) : Math.round(cad)) + " s" : "n/a") +
+      `. Platform track replaced — reload the page to restore it.`;
+    let warn = cad > 2;
+    if (cad > 2) msg += ` WARNING: not 1 s data — cut confidence stays limited.`;
+    // only touch the live UI if this rider is still selected and the event unchanged
+    if (same && currentRider === rider) {
+      selectRider(rider);
+      const covP = 100 * cache.get(rider).cov.coveredArc / cum[cum.length - 1];
+      if (covP < 50) { msg += ` WARNING: only ${covP.toFixed(0)}% course coverage — file may not be this rider.`; warn = true; }
+      setStatus(msg, warn);
+    }
+    uploaded.set(rider, { msg, warn });
+  }).catch(() => {
+    if (event === targetEvent && currentRider === rider) setStatus(`Could not read ${file.name}.`, true);
+  });
+}
 
 let event = null, cum = null;
 let cache = new Map(), currentRider = null, TOL = 20;
@@ -463,10 +569,11 @@ function analyze(rider, sm, T) {
   }
   if (start !== null) excursions.push([start, pts.length - 1]);
   const exc = excursions.map(([a, b]) => {
-    let dist = 0;
+    let dist = 0, maxDev = 0;
     for (let i = a; i < b; i++) dist += segLen[i];
+    for (let i = a; i <= b; i++) if (devs[i] > maxDev) maxDev = devs[i];
     return { dist, dur: pts[b][3] - pts[a][3], t0: pts[a][3],
-             maxDev: Math.max(...devs.slice(a, b + 1)), km: cache.get(rider).s[a] };
+             maxDev, km: cache.get(rider).s[a] };
   }).sort((x, y) => y.dist - x.dist);
   return { ridden, offDist, offTime, driftDist, maxDev, maxDevAt: pts[maxDevI][3], excursions: exc, courseLen: cum[cum.length - 1] };
 }
@@ -568,8 +675,12 @@ function redraw() {
 
 function selectRider(rider) {
   document.querySelectorAll(".rider").forEach(el =>
-    el.classList.toggle("active", el.dataset.name === rider.name + rider.bib));
+    el.classList.toggle("active", el.dataset.name === riderKey(rider)));
   currentRider = rider;
+  document.getElementById("stravaFile").disabled = false;
+  const up = uploaded.get(rider);
+  if (up) setStatus(up.msg, up.warn);
+  else setStatus(`Upload a GPX/TCX export for ${rider.name} (file stays local).`);
   if (!cache.has(rider)) {
     const proj = projectTrack(rider);
     cache.set(rider, {
@@ -616,16 +727,27 @@ function loadEvent(e) {
     .forEach(r => {
       const div = document.createElement("div");
       div.className = "rider";
-      div.dataset.name = r.name + r.bib;
-      div.innerHTML = `<span>${r.name}</span><span class="bib">#${r.bib}</span>`;
+      div.dataset.name = riderKey(r);
+      div.innerHTML = `<span>${r.name}</span><span class="bib">#${r.bib}${uploaded.get(r) ? " · 1 s" : ""}</span>`;
       div.onclick = () => selectRider(r);
       box.appendChild(div);
     });
   document.getElementById("stats").innerHTML = '<div class="note">Select a rider.</div>';
+  document.getElementById("stravaFile").disabled = true;
+  document.getElementById("stravaFile").value = "";
+  setStatus("Select a rider first.");
   riderLayer.clearLayers(); cutsLayer.clearLayers();
 }
 
 init();
+
+(function initStravaUpload() {
+  const input = document.getElementById("stravaFile");
+  input.addEventListener("change", () => {
+    if (input.files.length) applyUploadedTrack(input.files[0]);
+    input.value = "";
+  });
+})();
 </script>
 </body>
 </html>

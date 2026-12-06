@@ -19,6 +19,12 @@ Pick an event, then select a rider in the sidebar. The map shows the official
 course (dark line), the rider's track, and any skipped course sections. The
 stats panel summarizes distance, coverage, off-course time and cuts.
 
+Platform tracking can drop to ~30 s updates, which makes corner cuts
+ambiguous. To verify a rider properly, upload their 1 s Strava export
+(GPX/TCX) via **Strava file (1 s GPS)** in the sidebar — the file is
+parsed in your browser, never uploaded anywhere, and the matching and cut
+detection re-run on the dense track.
+
 ## How to read the map
 
 **Track colors** (rider's line):

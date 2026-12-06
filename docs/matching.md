@@ -132,13 +132,48 @@ Combining the two:
 `confirmed` renders dark red; `probable`, `uncertain` and `artifact` render
 as light orange "potential — check manually" (artifact at lower opacity).
 
+## 6. Uploaded 1 s tracks
+
+The sidebar accepts a GPX/TCX export (e.g. from Strava) for the selected
+rider. Parsing happens in the browser; the file never leaves the machine.
+The uploaded track replaces the rider's platform track, the cache is
+invalidated and the whole pipeline re-runs. The rider list marks replaced
+riders with `· 1 s`, and the status line shows the parsed fix count and
+median cadence, warning when the file is not ~1 s data or when course
+coverage drops below 50 % (likely wrong file for that rider).
+
+Dense tracks change the results in two systematic ways, both toward the
+truth:
+
+- **Bracketing tightens.** With ~30 s platform fixes, the bracketing fixes
+  around a skipped section sit far from its true entry/exit, so `pathLen`
+  (ridden path between brackets) and `arcJump` (matched progress jump) are
+  both inflated by projection overshoot. Cuts have been flagged where the
+  rider actually rode *farther* than the skipped arc — the reported
+  "saved" meters are then an upper bound, not a real saving. With 1 s
+  fixes the brackets pin the entry/exit, `arcJump ≈ arc`, and the
+  `CUT_RATIO` gate becomes the honest test: the shortcut must actually be
+  at least 20 % shorter than the skipped arc. Some platform-flagged cuts
+  legitimately disappear on 1 s data; cuts with real savings remain, now
+  with accurate `saved` values.
+- **`confirmed` becomes reachable.** The cadence signal (`maxDt ≤ 10 s`)
+  is satisfied by real 1 s recordings, so a shortcut that follows an OSM
+  road classifies as `confirmed` instead of being demoted to `probable`
+  for sparse tracking.
+
 ## Known limitations
 
 - Classification depends on the OSM road snapshot in `roads.js`; a new
   shortcut on an unmapped path will not register as "on road".
-- The ~30 s cadence mode can hide real cuts behind `probable`/`uncertain`.
+- The ~30 s cadence mode can hide real cuts behind `probable`/`uncertain`,
+  and its loose cut bracketing inflates both the ridden path and the
+  matched progress jump — "saved" meters on platform tracks are upper
+  bounds (see *Uploaded 1 s tracks* above). Upload a 1 s export to get
+  honest numbers.
 - Coverage tolerance of 30 m means a rider riding *parallel* to the course
-  within 30 m gains coverage without riding it.
+  within 30 m gains coverage without riding it. Coverage also depends on
+  fix cadence: the same path sampled more densely marks more borderline
+  segments covered.
 - Deviation-based off-course stats inherit GPS error; drift bands absorb
   most of it, but dense tree cover can push true on-course riding past the
   threshold.
