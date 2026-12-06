@@ -1,5 +1,11 @@
 # Coach Tommy Verifier
 
+![Coach Tommy Verifier](assets/hero.jpg)
+
+**Live site: <https://michal-fularz.github.io/coach-tommy-verifier/>** — landing
+page with links to the hosted [Route Verifier](https://michal-fularz.github.io/coach-tommy-verifier/verifier.html)
+and [Tommy's Garage](https://michal-Fularz.github.io/tommy-garage/) ([GitHub](https://github.com/Michal-Fularz/tommy-garage)).
+
 Single-page tool for verifying rider GPS tracks against the official course of
 a bike race (built for Zimowy Szwung 2026, 50 km). It overlays each rider's
 track on the official route over locally cached map tiles, colors deviations,
@@ -9,7 +15,8 @@ Part of the Coach Tommy Random bike tooling (see also `tommy-garage`).
 
 ## Usage
 
-No server or build step — just open `index.html` in a browser. Map tiles,
+No server or build step — just open `verifier.html` in a browser (or the
+landing page `index.html`). Map tiles,
 course data (`data.js`) and OSM roads (`roads.js`) are loaded locally, so it
 works offline.
 
@@ -37,9 +44,9 @@ data.js                     bundled tracks for the app
         |  download_roads.py  (Overpass API, roads around the event area)
         v
 roads.js                    road network for cut confidence
-        |  download_tiles.py (OSM raster tiles, ~41 MB per event, gitignored)
+        |  download_tiles.py (OSM raster tiles, ~41 MB per event)
         v
-tiles/                      offline map tiles
+tiles/                      offline map tiles (committed for GitHub Pages)
 ```
 
 To add an event:
