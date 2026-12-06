@@ -42,6 +42,23 @@ Scripts:
 All three pipeline scripts are idempotent and can be re-run; road and tile
 downloads are rate-limited with sleeps.
 
+## Manual downloads
+
+These steps are **manual and run once per event** — they are not automated
+and there is no CI for them:
+
+- `export_tracks.py` pulls participant GPX tracks from the race tracking
+  platform (sledzkropki.pl) and is inherently event-specific.
+- `download_roads.py` and `download_tiles.py` fetch from Overpass and
+  OSM tile servers; results are committed so the hosted site stays fully
+  offline and GitHub Pages needs no build.
+
+Committed data currently adds ~40+ MB per event (mostly tiles). If that
+becomes a problem, the planned escape hatch is hosting `tiles/`, `data.js`
+and `roads.js` as GitHub Release assets (raw URLs are CORS-enabled) and
+fetching them at runtime — Google Drive and similar hosts do not work
+because they do not send CORS headers.
+
 ## Hosting
 
 GitHub Pages serves the repository root at
