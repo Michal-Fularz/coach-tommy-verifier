@@ -236,7 +236,7 @@ function applyUploadedTrack(file) {
   file.text().then(text => {
     const pts = parseTrackFile(text);
     if (!pts) {
-      if (event === targetEvent) setStatus(`Could not parse ${file.name} as GPX/TCX (no timed trackpoints).`, true);
+      if (event === targetEvent && currentRider === rider) setStatus(`Could not parse ${file.name} as GPX/TCX (no timed trackpoints).`, true);
       return;
     }
     rider.points = pts;
@@ -261,7 +261,7 @@ function applyUploadedTrack(file) {
     }
     uploaded.set(rider, { msg, warn });
   }).catch(() => {
-    if (event === targetEvent) setStatus(`Could not read ${file.name}.`, true);
+    if (event === targetEvent && currentRider === rider) setStatus(`Could not read ${file.name}.`, true);
   });
 }
 
