@@ -142,8 +142,33 @@ riders with `· 1 s`, and the status line shows the parsed fix count and
 median cadence, warning when the file is not ~1 s data or when course
 coverage drops below 50 % (likely wrong file for that rider).
 
-Dense tracks change the results in two systematic ways, both toward the
-truth:
+Strava strips all timestamps from GPX exports of another athlete's
+activity, so untimed exports are supported: the uploaded points are
+aligned to the rider's platform track with a monotonic dynamic program —
+the upload walks forward, the platform index never goes backwards, and
+each step costs the spatial distance plus a progress-mismatch penalty
+(the difference between the platform's path progress over the step and
+the upload's own step distance, asymmetrically weighted: the platform
+advancing while the upload stands still is the signature of fixes
+carried along the wrong lap and is penalized 20× harder than the
+reverse). Both ends of the alignment are anchored to the platform's
+ends. The progress penalty is what keeps loop courses honest: they pass
+within meters of themselves, so spatial cost alone cannot tell the
+first visit from the second, while a lap-sized progress jump pays a
+lap-sized penalty. Each fix's time then interpolates on its matched
+platform segment, and times are forced monotonic. Alignment fails —
+with a clear message — when more than 5 % of fixes land more than
+150 m from the platform track (wrong rider or file). The
+reconstruction assumes both tracks are the same ride at roughly
+constant pace between platform fixes, and re-uploads always align
+against the original platform track, never a previously uploaded one.
+One known limit: inside a long standstill (hours waiting at a start pen,
+or a long mid-ride stop) the time of individual fixes is unrecoverable
+from GPS — a few fixes there can end up minutes off before the alignment
+re-syncs. They do not affect cut detection on moving data.
+
+Dense tracks change the results in three systematic ways, all toward the
+truth (with one caveat on small cuts):
 
 - **Bracketing tightens.** With ~30 s platform fixes, the bracketing fixes
   around a skipped section sit far from its true entry/exit, so `pathLen`
@@ -160,6 +185,12 @@ truth:
   is satisfied by real 1 s recordings, so a shortcut that follows an OSM
   road classifies as `confirmed` instead of being demoted to `probable`
   for sparse tracking.
+- **Small cuts can disappear.** Dense fixes hug the course at the cut's
+  entry/exit, so the 30 m coverage tolerance marks the first and last
+  ~30 m of the skipped arc covered. A cut whose uncovered middle then
+  falls below the 50 m `CUT_MIN_ARC` gate is no longer reported — small
+  corner cuts (<~100 m arc) may need the platform track or manual
+  inspection, while larger cuts are reported with honest numbers.
 
 ## Known limitations
 

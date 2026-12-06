@@ -23,7 +23,9 @@ Platform tracking can drop to ~30 s updates, which makes corner cuts
 ambiguous. To verify a rider properly, upload their 1 s Strava export
 (GPX/TCX) via **Strava file (1 s GPS)** in the sidebar — the file is
 parsed in your browser, never uploaded anywhere, and the matching and cut
-detection re-run on the dense track.
+detection re-run on the dense track. Exports of another athlete's
+activity have no timestamps (Strava strips them); they are reconstructed
+automatically by aligning the file with that rider's platform track.
 
 ## How to read the map
 
