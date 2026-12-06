@@ -34,7 +34,7 @@ Scripts:
 
 | Script | Purpose |
 |---|---|
-| `build_data.py` | Parses event GPX files into `data.js`. A course GPX is any file starting with `course`; riders are `<bib>_<Name>.gpx`. Drops fixes without timestamps. |
+| `build_data.py` | Parses event GPX and FIT files into `data.js`. A course track is any file starting with `course`; riders are `<bib>_<Name>.gpx`/`.fit` (FIT parsed by `fit_reader.py`, stdlib only). Drops fixes without timestamps. |
 | `download_roads.py` | Queries the Overpass API for the highway network in the course bounding box padded by ~0.02° (~2 km); writes `roads.js`. |
 | `download_tiles.py` | Downloads OSM raster tiles for the bounds of everything in `data.js` padded by ~3 km, zooms 10–16; writes `tiles/`. |
 | `data/events/<event>/export_tracks.py` | Per-event downloader for participant tracks from sledzkropki.pl. |
