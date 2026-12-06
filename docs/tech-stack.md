@@ -18,7 +18,9 @@ framework. It runs from `file://` or GitHub Pages and works fully offline:
 ## Data pipeline (Python 3, standard library only)
 
 ```
-data/events/<event>/*.gpx   raw tracks (export_tracks.py downloads from api.sledzkropki.pl)
+data/events/<event>/*.gpx|*.fit   raw tracks (export_tracks.py downloads
+                                  from api.sledzkropki.pl; FIT parsed by
+                                  fit_reader.py)
         |  build_data.py
         v
 data.js                     bundled tracks for the app
@@ -70,8 +72,8 @@ the site is live.
 
 ## Adding an event
 
-1. `python3 data/events/<event>/export_tracks.py` (or copy GPX files in,
-   named `<bib>_<Name>.gpx` plus a `course*.gpx`)
+1. `python3 data/events/<event>/export_tracks.py` (or copy track files in,
+   named `<bib>_<Name>.gpx`/`.fit` plus a `course*.gpx`/`course*.fit`)
 2. `python3 build_data.py`
 3. `python3 download_roads.py data/events/<event>`
 4. `python3 download_tiles.py`

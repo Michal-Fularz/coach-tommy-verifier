@@ -59,7 +59,7 @@ def parse_gpx(path):
 def parse_track(path):
     """Parse a .gpx or .fit file into (points, waypoints)."""
     if path.suffix.lower() == ".fit":
-        return [[p[0], p[1], p[2], p[3], p[4]] for p in fit_reader.parse_fit(path)], []
+        return fit_reader.parse_fit(path), []
     return parse_gpx(path)
 
 
