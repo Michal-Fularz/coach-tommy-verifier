@@ -41,7 +41,7 @@ BASE_TYPES = {
 SENTINELS = {
     0: 0xFF, 1: 0x7F, 2: 0xFF,
     0x83: 0x7FFF, 0x84: 0xFFFF, 0x85: 0x7FFFFFFF, 0x86: 0xFFFFFFFF,
-    0x88: 0xFFFFFFFF, 0x89: None,  # float32: raw 0xFFFFFFFF == NaN
+    0x88: None, 0x89: None,  # float32/float64: invalid == NaN, caught below
     0x0A: 0x00, 0x8B: 0x0000, 0x8C: 0x00000000, 0x0D: 0xFF,
     0x8E: 0x7FFFFFFFFFFFFFFF, 0x8F: 0xFFFFFFFFFFFFFFFF, 0x90: 0x0000000000000000,
 }
@@ -74,7 +74,8 @@ def _field_size(base_type):
 
 def parse_fit(path):
     """Return trackpoint rows [lat, lng, ele, ts, spd_kmh] from a FIT file."""
-    data = open(path, "rb").read()
+    with open(path, "rb") as fh:
+        data = fh.read()
     if len(data) < 12 or data[8:12] != b".FIT":
         raise ValueError(f"{path}: not a FIT file")
     pos = data[0] if data[0] >= 12 else 14

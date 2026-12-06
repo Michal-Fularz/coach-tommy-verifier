@@ -153,7 +153,7 @@ class FitReaderTest(unittest.TestCase):
                                (78, 4, 0x86), (73, 4, 0x86)])
         d_full = definition(2, 20, [(253, 4, 0x86), (0, 4, 0x85), (1, 4, 0x85),
                                     (78, 4, 0x86), (73, 4, 0x86)])
-        bad_lng = (struct.pack("<Iii", 1000, int(52.2 * SEM), 0x7FFFFFFF)
+        bad_lng = (struct.pack("<Iii", 0xFFFFFFFF, int(52.2 * SEM), 0x7FFFFFFF)
                    + struct.pack("<II", 0xFFFFFFFF, 0xFFFFFFFF))
         bad_rest = struct.pack("<Iii", 1005, int(52.2 * SEM), int(17.1 * SEM))
         bad_rest += struct.pack("<II", 0xFFFFFFFF, 0xFFFFFFFF)
