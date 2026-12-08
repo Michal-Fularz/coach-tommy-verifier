@@ -1,0 +1,90 @@
+---
+name: ct-add-race
+description: Load this skill when adding a new race/event to coach-tommy-verifier — new event data bundle, corridor roads, corridor tiles, tiles-repo sync, PR flow.
+---
+
+# Add a new race to Coach Tommy Verifier
+
+End-to-end procedure for adding one race. Work in `/Users/michalfularz/p/coach-tommy-verifier`
+(the "verifier repo"); tiles ship from the sibling repo
+`/Users/michalfularz/p/coach-tommy-tiles` ("tiles repo").
+
+## 0. Prerequisites
+
+- The race's live tracking URL (e.g. `https://beta.sledzgps.pl/events/<name>`)
+  and access to its participant tracks.
+- Event name convention: lowercase snake case matching the tracking platform
+  name + distance, e.g. `zimowy_szwung_2026_150`. The directory name under
+  `data/events/` IS the event name used everywhere (manifest, bundles, roads).
+- Track files: one course file (`course*.gpx`; FIT course files are NOT
+  supported — course waypoints are only read from GPX) and rider files named
+  `<bib>_<Name>.gpx` or `<bib>_<Name>.fit`.
+
+## 1. Event data
+
+1. Create `data/events/<event>/`. Get participant tracks via the event's
+   `export_tracks.py` (each event dir keeps its own copy, adapted to the
+   platform's URL), or copy files in manually.
+2. Start a feature branch off latest `main` — all of the following lands via
+   one PR (reviewed, then merged with `gh pr merge <N> --merge --delete-branch`).
+3. `python3 build_data.py data/events/<event>`
+   - Regenerating one event never truncates the others: new names are merged
+     into `data/app/events.js` (default event `zimowy_szwung_2026_50` stays first).
+   - An event with no rider files gets one synthetic "perfect match" rider
+     (bib 0, "Upload GPX here") — that's intended, for single-track verification.
+
+## 2. Roads (Overpass, per event)
+
+```
+python3 download_roads.py data/events/<event>
+```
+- Fetches highway ways within ~2 km of the course corridor; writes
+  `data/app/<event>.roads.js`. Expect 0.4–4.5 MB.
+- Overpass is flaky under rate limits (502 / empty JSON). The script retries
+  with mirrors; if it still fails, wait a minute and re-run. One event per
+  invocation.
+
+## 3. Tiles (OSM, all events)
+
+```
+python3 download_tiles.py
+```
+- Idempotent corridor tiling (every tile within ~2 km of any course/rider
+  point, zooms 10–16); downloads only missing tiles into `tiles/` (gitignored
+  working data). Takes a while — run in background and poll.
+- Sync to the tiles repo in LOCKSTEP (mirror, `--delete` — this is what the
+  tiles repo README specifies):
+
+```
+rsync -a --delete tiles/ ../coach-tommy-tiles/tiles/
+cd ../coach-tommy-tiles && git add -A && git commit -m "tiles: <event> corridor" && git push
+```
+
+- The push triggers the Pages deploy; tile URLs can 404 for a few minutes
+  while the CDN propagates. Spot-check one new tile URL before concluding.
+
+## 4. Verify
+
+```
+python3 -m unittest discover -s checks          # 14 tests
+node --test checks/load.test.mjs                # 5 tests (uses real bundles)
+node checks/reconstruct.test.mjs                # matching; 3 expected skips
+```
+
+## 5. Ship
+
+1. Commit verifier changes (bundles + roads file) on the feature branch.
+2. `gh pr create`, then delegate review via the `mf-delegate-pr-review` skill
+   (engine `agy`, model `gemini-4-hydrogen-high`), run in background; on
+   APPROVED merge, on CHANGES_REQUESTED fix and re-review.
+3. After merge: `git checkout main && git pull --ff-only`. Never delete a PR's
+   base branch, and never force-push.
+
+## Gotchas
+
+- Tiles and roads are committed data: the hosted Pages site needs no build,
+  so regenerated bundles must be committed, not left local.
+- Never put tiles in the verifier repo — they live only in coach-tommy-tiles
+  plus the local gitignored `tiles/` working dir.
+- If a roads bundle shrinks a lot (e.g. after a corridor change), check the
+  way-count assertions in `checks/load.test.mjs` and adjust if needed.

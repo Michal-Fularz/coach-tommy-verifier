@@ -89,6 +89,6 @@ a tiles push).
    named `<bib>_<Name>.gpx`/`.fit` plus a `course*.gpx`/`course*.fit`)
 2. `python3 build_data.py`
 3. `python3 download_roads.py data/events/<event>`
-4. `python3 download_tiles.py`, then sync the new tiles to the tiles repo:
-   `rsync -a --ignore-existing tiles/ ../coach-tommy-tiles/tiles/` and
+4. `python3 download_tiles.py`, then sync the tiles to the tiles repo in
+   lockstep: `rsync -a --delete tiles/ ../coach-tommy-tiles/tiles/` and
    push it there (see its README).
