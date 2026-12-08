@@ -88,7 +88,7 @@ async function until(fn, ms = 5000) {
 // the app keeps its rendered state in script-scoped globals (same vm lexical
 // scope), not on window — read them from the context
 const state = sb => vm.runInContext('({ event, roadGrid })', sb);
-const NAMES = ['zimowy_szwung_2026_50', 'grasuj_4_2026', 'zimowy_szwung_2026_100', 'zimowy_szwung_2026_150'];
+const NAMES = ['zimowy_szwung_2026_50', 'grasuj_4_2026', 'zimowy_szwung_2026_100', 'zimowy_szwung_2026_150', 'zimowy_szwung_2024_150', 'zimowy_szwung_2024_100', 'zimowy_szwung_2024_50'];
 const roadsOf = (sb, name) => sb.injected[`data/app/${name}.roads.js`]?.roads ?? [];
 
 test('manifest is loaded statically and default event auto-loads', async () => {
