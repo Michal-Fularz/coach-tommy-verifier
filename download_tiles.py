@@ -4,9 +4,9 @@
 Uses OpenStreetMap raster tiles. For each event in data/app/ every tile whose
 area comes within ~2 km of any course or rider point is downloaded (corridor
 tiling), instead of the event's padded bounding box — a long wandering course
-no longer tiles mostly-empty land around it. Native zooms 10-16 (page
-displays up to z16 by upscaling). Idempotent: existing files are skipped.
-Rate-limited with sleeps.
+no longer tiles mostly-empty land around it. Native zooms 10-16
+(verifier.html sets maxNativeZoom 16 and upscales tiles up to maxZoom 18).
+Idempotent: existing files are skipped. Rate-limited with sleeps.
 
 tiles/ is working data (gitignored here); the shipped copy lives in the
 coach-tommy-tiles repo. Usage: python3 download_tiles.py
@@ -45,7 +45,7 @@ def event_points(ev):
     cells = set()
     for track in [ev["course"]] + ev["riders"]:
         for p in track["points"]:
-            cells.add((int(p[0] / POINT_GRID), int(p[1] / POINT_GRID)))
+            cells.add((math.floor(p[0] / POINT_GRID), math.floor(p[1] / POINT_GRID)))
     return [(gy * POINT_GRID + POINT_GRID / 2, gx * POINT_GRID + POINT_GRID / 2)
             for gy, gx in cells]
 
@@ -112,11 +112,12 @@ def main():
     for n in names:
         js = (HERE / "data" / "app" / f"{n}.js").read_text().split("=", 1)[1].rstrip().rstrip(";")
         data.append(json.loads(js))
+    point_sets = [event_points(ev) for ev in data]
     total = 0
     for z in range(ZMIN, ZMAX + 1):
         n = 0
-        for ev in data:
-            for x, y in sorted(corridor_tiles(event_points(ev), z)):
+        for pts in point_sets:
+            for x, y in sorted(corridor_tiles(pts, z)):
                 dest = HERE / "tiles" / str(z) / str(x)
                 f = dest / f"{y}.png"
                 if f.exists():

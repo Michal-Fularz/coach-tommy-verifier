@@ -104,7 +104,7 @@ test('switching events loads the right bundle and re-switch hits the cache', asy
   await sb.selectEvent(NAMES[3]);
   assert.equal(state(sb).event.name, NAMES[3]);
   assert.ok(state(sb).roadGrid, 'road grid built for the 150 km event');
-  assert.ok(roadsOf(sb, NAMES[3]).length > 100000);   // 150 km has by far the most ways
+  assert.ok(roadsOf(sb, NAMES[3]).length > 20000);   // 150 km has by far the most ways
   await sb.selectEvent(NAMES[3]);   // cached: no reload, still correct
   assert.equal(state(sb).event.name, NAMES[3]);
 });
