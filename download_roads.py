@@ -28,7 +28,7 @@ OVERPASS_MIRRORS = (
     "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
 )
-CORRIDOR_M = 2000  # m around the course/rider polyline
+CORRIDOR_M = 2000  # m around the course polyline
 DECIMATE_KM = 1.0  # keep a track point only if >= this far from the last kept one
 HIGHWAYS = (
     "motorway|trunk|primary|secondary|tertiary|unclassified|residential|"
@@ -49,7 +49,9 @@ def course_points(event_dir):
 
 def decimate(pts, step_km=DECIMATE_KM):
     """Keep the first point and every point >= step_km (great-circle-ish,
-    planar approx) from the last kept one."""
+    planar approx) from the last kept one; the final point is always kept."""
+    if not pts:
+        return []
     kept = []
     last = None
     for lat, lng in pts:
@@ -62,6 +64,8 @@ def decimate(pts, step_km=DECIMATE_KM):
         if d_km >= step_km:
             kept.append((lat, lng))
             last = (lat, lng)
+    if kept[-1] != pts[-1]:
+        kept.append(pts[-1])
     return kept
 
 
@@ -91,6 +95,8 @@ def main():
         HERE / "data" / "events" / "zimowy_szwung_2026_50")
     event_name = Path(event_dir).name
     pts = decimate(course_points(event_dir))
+    if not pts:
+        raise SystemExit(f"no track points found in {event_dir} (needs course*.gpx)")
     print(f"{len(pts)} query points (corridor {CORRIDOR_M} m)")
     js = fetch(pts)
     ways = []
