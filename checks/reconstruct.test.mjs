@@ -38,6 +38,11 @@ for (const ev of events) {
   for (const rider of ev.riders) {
     const platform = rider.points.filter(p => p[3] != null);
     if (platform.length < 10) continue;
+    // devices that never left the start line (DNF trackers) carry no usable
+    // timing signal — every fix is standstill jitter
+    const pathLen = platform.reduce(
+      (s, p, i) => i ? s + hav(platform[i - 1][0], platform[i - 1][1], p[0], p[1]) : 0, 0);
+    if (pathLen < 1000) { console.log(`${rider.name}: SKIP (never moved, ${Math.round(pathLen)} m)`); continue; }
     const sub = platform.filter((_, i) => i % 2 === 0);
     for (const seed of SEEDS) {
       const rnd = mulberry32(seed * 7919 + rider.name.length);
