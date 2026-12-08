@@ -88,7 +88,7 @@ async function until(fn, ms = 5000) {
 // the app keeps its rendered state in script-scoped globals (same vm lexical
 // scope), not on window — read them from the context
 const state = sb => vm.runInContext('({ event, roadGrid })', sb);
-const NAMES = ['zimowy_szwung_2026_50', 'grasuj_4_2026', 'zimowy_szwung_2026_100', 'zimowy_szwung_2026_150', 'zimowy_szwung_2024_150', 'zimowy_szwung_2024_100', 'zimowy_szwung_2024_50'];
+const NAMES = ['zimowy_szwung_2026_50', 'grasuj_4_2026', 'zimowy_szwung_2024_150', 'zimowy_szwung_2024_100', 'zimowy_szwung_2024_50'];
 const roadsOf = (sb, name) => sb.injected[`data/app/${name}.roads.js`]?.roads ?? [];
 
 test('manifest is loaded statically and default event auto-loads', async () => {
@@ -101,27 +101,27 @@ test('manifest is loaded statically and default event auto-loads', async () => {
 test('switching events loads the right bundle and re-switch hits the cache', async () => {
   const sb = makeSandbox();
   await until(() => state(sb).event);
-  await sb.selectEvent(NAMES[3]);
-  assert.equal(state(sb).event.name, NAMES[3]);
+  await sb.selectEvent(NAMES[2]);
+  assert.equal(state(sb).event.name, NAMES[2]);
   assert.ok(state(sb).roadGrid, 'road grid built for the 150 km event');
-  assert.ok(roadsOf(sb, NAMES[3]).length > 20000);   // 150 km has by far the most ways
-  await sb.selectEvent(NAMES[3]);   // cached: no reload, still correct
-  assert.equal(state(sb).event.name, NAMES[3]);
+  assert.ok(roadsOf(sb, NAMES[2]).length > 20000);   // 2024 150 km has by far the most ways
+  await sb.selectEvent(NAMES[2]);   // cached: no reload, still correct
+  assert.equal(state(sb).event.name, NAMES[2]);
 });
 
 test('staggered switch mid-load does not corrupt the cache', async () => {
   // 150 km event's roads file settles 30 ms late; switch away mid-load and
   // back. The cache entry for the 150 km event must hold its own data.
-  const sb = makeSandbox({ [`${NAMES[3]}.roads.js`]: 30 });
+  const sb = makeSandbox({ [`${NAMES[2]}.roads.js`]: 30 });
   await until(() => state(sb).event);
-  const stale = sb.selectEvent(NAMES[3]);        // in flight, roads pending
+  const stale = sb.selectEvent(NAMES[2]);        // in flight, roads pending
   await sleep(5);
   await sb.selectEvent(NAMES[1]);                // user switches away: fast, completes first
   assert.equal(state(sb).event.name, NAMES[1]);
   await stale;                                    // 150 km roads settle now
   const injectionsBefore = Object.keys(sb.injected).length;
-  await sb.selectEvent(NAMES[3]);                // must hit the cache, not re-inject
-  assert.equal(state(sb).event.name, NAMES[3]);
+  await sb.selectEvent(NAMES[2]);                // must hit the cache, not re-inject
+  assert.equal(state(sb).event.name, NAMES[2]);
   assert.equal(Object.keys(sb.injected).length, injectionsBefore, 'cache hit: no re-injection');
   assert.ok(state(sb).roadGrid, 'road grid rebuilt from cached roads');
 });
