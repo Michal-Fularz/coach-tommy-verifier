@@ -6,7 +6,9 @@ Each event_dir must contain a course track (course_route.gpx/.fit or a
 *.gpx/*.fit whose name starts with 'course') and rider files named
 '<bib>_<Name>.gpx' or '<bib>_<Name>.fit'. Rider FIT files have no
 waypoints; course waypoints come from GPX course files only (FIT course
-points are not read yet).
+points are not read yet). Events with no rider files get one synthetic
+"perfect match" rider (bib 0, "Upload GPX here") built from the course,
+so single uploaded tracks can be verified against it.
 Writes data.js next to this script.
 """
 import json
@@ -21,6 +23,9 @@ import fit_reader
 NS = {"g": "http://www.topografix.com/GPX/1/1"}
 HERE = Path(__file__).resolve().parent
 DEFAULT_EVENTS = HERE / "data" / "events"
+# bundled first, so the verifier's dropdown starts with it and loads it by
+# default (the app loads VERIFIER_EVENTS[0])
+DEFAULT_EVENT = "zimowy_szwung_2026_50"
 
 
 def parse_gpx(path):
@@ -35,8 +40,10 @@ def parse_gpx(path):
         spd = p.find("g:extensions/g:speed_kmh", NS)
         ts = None
         if t is not None and t.text:
+            # Komoot exports carry fractional seconds; Strava etc. do not
+            stamp = re.sub(r"\.\d+Z$", "Z", t.text.strip())
             ts = int(
-                datetime.strptime(t.text.strip(), "%Y-%m-%dT%H:%M:%SZ")
+                datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
                 .replace(tzinfo=timezone.utc)
                 .timestamp()
             )
@@ -85,6 +92,16 @@ def bundle_event(event_dir):
         pts, _ = parse_track(g)
         pts = [p for p in pts if p[3] is not None]
         riders.append({"bib": bib, "name": name, "points": pts})
+    if not riders:
+        # Event without participant tracking: expose one synthetic "perfect
+        # match" rider — a copy of the course. Selecting it and uploading a
+        # GPX verifies a single track; an untimed export is reconstructed
+        # against this track, i.e. aligned to the course itself.
+        riders.append({
+            "bib": "0",
+            "name": "Upload GPX here",
+            "points": [p for p in course_pts if p[3] is not None],
+        })
     print(
         f"  {event_dir.name}: course {len(course_pts)} pts, "
         f"{len(riders)} riders, {sum(len(r['points']) for r in riders)} rider pts"
@@ -98,7 +115,8 @@ def bundle_event(event_dir):
 
 def main():
     dirs = [Path(a) for a in sys.argv[1:]] or sorted(
-        d for d in DEFAULT_EVENTS.iterdir() if d.is_dir()
+        (d for d in DEFAULT_EVENTS.iterdir() if d.is_dir()),
+        key=lambda d: (d.name != DEFAULT_EVENT, d.name),
     )
     events = [e for d in dirs if (e := bundle_event(d))]
     out = HERE / "data.js"

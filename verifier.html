@@ -150,7 +150,9 @@ function otsu(devs) {
 }
 
 const map = L.map("map", { preferCanvas: true });
-L.tileLayer("tiles/{z}/{x}/{y}.png", {
+// tiles live in the coach-tommy-tiles repo served by its own GitHub Pages;
+// VERIFIER_TILE_URL (e.g. set from a local file) overrides for offline use
+L.tileLayer(window.VERIFIER_TILE_URL || "https://michal-fularz.github.io/coach-tommy-tiles/tiles/{z}/{x}/{y}.png", {
   minZoom: 10, maxNativeZoom: 16, maxZoom: 18,
   attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
@@ -432,8 +434,12 @@ let roadGrid = null;
 function buildRoadGrid() {
   const roads = window.VERIFIER_ROADS;
   if (!roads) return null;
+  // roads.js is keyed by event name; a legacy flat array covers the one
+  // event it was generated for
+  const ways = Array.isArray(roads) ? roads : roads[event.name] || [];
+  if (!ways.length) return null;
   const CELL = 0.005, idx = new Map(), segs = [];
-  roads.forEach((w, wi) => {
+  ways.forEach((w, wi) => {
     const pts = w.pts;
     for (let k = 0; k < pts.length - 1; k++) {
       const si = segs.length;
@@ -824,7 +830,6 @@ function selectRider(rider) {
 }
 
 function init() {
-  roadGrid = buildRoadGrid();
   const evSel = document.getElementById("event");
   window.VERIFIER_EVENTS.forEach((e, i) => {
     const o = document.createElement("option");
@@ -848,6 +853,7 @@ function init() {
 function loadEvent(e) {
   event = e;
   cache = new Map(); currentRider = null;
+  roadGrid = buildRoadGrid();
   event.segGrid = buildSegGrid(e.course.points);
   courseCumulative();
   drawCourse();

@@ -12,8 +12,10 @@ and detects **corner cuts** with a confidence classification.
 ## Usage
 
 No server or build step — just open `verifier.html` in a browser (or the
-landing page `index.html`). Map tiles, course data (`data.js`) and OSM roads
-(`roads.js`) are loaded locally, so it works offline.
+landing page `index.html`). Course data (`data.js`) and OSM roads
+(`roads.js`) are loaded locally; map tiles come from the separate
+[coach-tommy-tiles](https://github.com/Michal-Fularz/coach-tommy-tiles)
+Pages site, so the map needs internet.
 
 Pick an event, then select a rider in the sidebar. The map shows the official
 course (dark line), the rider's track, and any skipped course sections. The
@@ -26,6 +28,12 @@ parsed in your browser, never uploaded anywhere, and the matching and cut
 detection re-run on the dense track. Exports of another athlete's
 activity have no timestamps (Strava strips them); they are reconstructed
 automatically by aligning the file with that rider's platform track.
+
+Events without participant tracking have a single **Upload GPX here** rider
+—a copy of the course, i.e. a perfect match. Select it and upload a GPX to
+check one track against the course; an untimed export is aligned against
+the course itself. Each upload replaces the previous one — reload the page
+to start over.
 
 ## How to read the map
 
