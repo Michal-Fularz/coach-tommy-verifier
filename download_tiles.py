@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Download map tiles covering the event area into tiles/ for offline use.
+"""Download map tiles covering the event corridors into tiles/ for offline use.
 
-Uses OpenStreetMap raster tiles. Bounds are derived per event from the
-per-event bundles in data/app/
-(course + riders) padded by ~3 km, so distant events don't tile the corridor
-between them. Native zooms 11-15 (page displays up to z16 by
-upscaling). Usage: python3 download_tiles.py
+Uses OpenStreetMap raster tiles. For each event in data/app/ every tile whose
+area comes within ~2 km of any course or rider point is downloaded (corridor
+tiling), instead of the event's padded bounding box — a long wandering course
+no longer tiles mostly-empty land around it. Native zooms 10-16 (page
+displays up to z16 by upscaling). Idempotent: existing files are skipped.
+Rate-limited with sleeps.
+
+tiles/ is working data (gitignored here); the shipped copy lives in the
+coach-tommy-tiles repo. Usage: python3 download_tiles.py
 """
 import json
 import math
@@ -17,28 +21,88 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TEMPLATE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 ZMIN, ZMAX = 10, 16
-PAD_KM = 3.0
+CORRIDOR_KM = 2.0
+POINT_GRID = 0.002  # deg, ~220 m — grid for deduplicating track points
 
 
 def deg_to_num(lat, lng, z):
     n = 2 ** z
     x = (lng + 180.0) / 360.0 * n
-    y = (1.0 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * n
+    y = (1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * n
     return x, y
 
 
-def event_bounds(ev):
-    """Padded [lat0, lat1, lng0, lng1] for one event — computed per event so
-    two distant events don't tile the corridor between them."""
-    lats, lngs = [], []
-    for p in ev["course"]["points"]:
-        lats.append(p[0]); lngs.append(p[1])
-    for r in ev["riders"]:
-        for p in r["points"]:
-            lats.append(p[0]); lngs.append(p[1])
-    pad = PAD_KM / 111.0
-    return [min(lats) - pad, max(lats) + pad,
-            min(lngs) - pad * 1.6, max(lngs) + pad * 1.6]
+def num_to_deg(x, y, z):
+    """Top-left corner (lat, lng) of tile x/y at zoom z."""
+    n = 2 ** z
+    lng = x / n * 360.0 - 180.0
+    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
+    return lat, lng
+
+
+def event_points(ev):
+    """Course + rider points for one event, deduplicated on a ~220 m grid."""
+    cells = set()
+    for track in [ev["course"]] + ev["riders"]:
+        for p in track["points"]:
+            cells.add((int(p[0] / POINT_GRID), int(p[1] / POINT_GRID)))
+    return [(gy * POINT_GRID + POINT_GRID / 2, gx * POINT_GRID + POINT_GRID / 2)
+            for gy, gx in cells]
+
+
+def corridor_tiles(points, z):
+    """Set of (x, y) tiles whose area comes within CORRIDOR_KM of any point."""
+    r = CORRIDOR_KM
+    r2 = r * r
+    n = 2 ** z
+    col_lngs, row_lats = {}, {}
+    tiles = set()
+    for lat, lng in points:
+        r_lng = r / (111.0 * math.cos(math.radians(lat)))
+        x0 = int(deg_to_num(lat, lng - r_lng, z)[0])
+        x1 = int(deg_to_num(lat, lng + r_lng, z)[0])
+        y0 = int(deg_to_num(min(lat + r / 111.0, 85.0), lng, z)[1])
+        y1 = int(deg_to_num(max(lat - r / 111.0, -85.0), lng, z)[1])
+        for x in range(max(x0, 0), min(x1, n - 1) + 1):
+            if x not in col_lngs:
+                col_lngs[x] = (num_to_deg(x, 0, z)[1], num_to_deg(x + 1, 0, z)[1])
+            west, east = col_lngs[x]
+            hgap = 0.0
+            if lng < west:
+                hgap = (west - lng) * 111.0 * math.cos(math.radians(lat))
+            elif lng > east:
+                hgap = (lng - east) * 111.0 * math.cos(math.radians(lat))
+            if hgap > r:
+                continue
+            for y in range(max(y0, 0), min(y1, n - 1) + 1):
+                if y not in row_lats:
+                    row_lats[y] = (num_to_deg(0, y, z)[0], num_to_deg(0, y + 1, z)[0])
+                top, bot = row_lats[y]
+                vgap = 0.0
+                if lat > top:
+                    vgap = (lat - top) * 111.0
+                elif lat < bot:
+                    vgap = (bot - lat) * 111.0
+                if hgap * hgap + vgap * vgap <= r2:
+                    tiles.add((x, y))
+    return tiles
+
+
+def download(url, f):
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "coach-tommy-verifier/1.0 (personal tool)"},
+    )
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                f.write_bytes(r.read())
+            return True
+        except Exception as e:
+            if attempt == 2:
+                print(f"  ! {url}: {e}", file=sys.stderr)
+            time.sleep(1.5 * (attempt + 1))
+    return False
 
 
 def main():
@@ -48,40 +112,20 @@ def main():
     for n in names:
         js = (HERE / "data" / "app" / f"{n}.js").read_text().split("=", 1)[1].rstrip().rstrip(";")
         data.append(json.loads(js))
-    bounds = [event_bounds(ev) for ev in data]
     total = 0
     for z in range(ZMIN, ZMAX + 1):
         n = 0
-        for b in bounds:
-            lat0, lat1, lng0, lng1 = b
-            x0, y0 = deg_to_num(lat1, lng0, z)
-            x1, y1 = deg_to_num(lat0, lng1, z)
-            for x in range(int(x0), int(x1) + 1):
-                for y in range(int(y0), int(y1) + 1):
-                    dest = HERE / "tiles" / str(z) / str(x)
-                    f = dest / f"{y}.png"
-                    if f.exists():
-                        continue
-                    dest.mkdir(parents=True, exist_ok=True)
-                    req = urllib.request.Request(
-                        TEMPLATE.format(z=z, x=x, y=y),
-                        headers={"User-Agent": "coach-tommy-verifier/1.0 (personal tool)"},
-                    )
-                    ok = False
-                    for attempt in range(3):
-                        try:
-                            with urllib.request.urlopen(req, timeout=30) as r:
-                                f.write_bytes(r.read())
-                            ok = True
-                            break
-                        except Exception as e:
-                            if attempt == 2:
-                                print(f"  ! {z}/{x}/{y}: {e}", file=sys.stderr)
-                            time.sleep(1.5 * (attempt + 1))
-                    if ok:
-                        n += 1
-                        total += 1
-                    time.sleep(0.15)
+        for ev in data:
+            for x, y in sorted(corridor_tiles(event_points(ev), z)):
+                dest = HERE / "tiles" / str(z) / str(x)
+                f = dest / f"{y}.png"
+                if f.exists():
+                    continue
+                dest.mkdir(parents=True, exist_ok=True)
+                if download(TEMPLATE.format(z=z, x=x, y=y), f):
+                    n += 1
+                    total += 1
+                time.sleep(0.15)
         print(f"z{z}: {n} tiles downloaded")
     print(f"done, {total} new tiles")
 
