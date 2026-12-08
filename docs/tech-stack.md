@@ -17,8 +17,10 @@ offline, map tiles come from a separate Pages site (see Hosting):
   repo (served by its own GitHub Pages), so this repo stays slim. A local
   copy (untracked) is kept in `tiles/` for offline use; override the tile
   URL with `window.VERIFIER_TILE_URL` to point at it.
-- `data.js` — generated bundle of course + rider tracks.
-- `roads.js` — generated bundle of OSM road polylines.
+- `data/app/events.js` — tiny manifest of event names; the app loads it
+  statically and lazy-loads the selected event only.
+- `data/app/<event>.js` — per-event bundle of course + rider tracks.
+- `data/app/<event>.roads.js` — per-event OSM road polylines.
 
 ## Data pipeline (Python 3, standard library only)
 
@@ -28,10 +30,10 @@ data/events/<event>/*.gpx|*.fit   raw tracks (export_tracks.py downloads
                                   fit_reader.py)
         |  build_data.py
         v
-data.js                     bundled tracks for the app
+data/app/<event>.js         per-event bundled tracks (manifest: events.js)
         |  download_roads.py  (Overpass API, roads around the event area)
         v
-roads.js                    road network for cut confidence
+data/app/<event>.roads.js   road network for cut confidence
         |  download_tiles.py (OSM raster tiles, ~41 MB per event)
         v
 tiles/                      offline map tiles (untracked; synced to the
@@ -42,9 +44,9 @@ Scripts:
 
 | Script | Purpose |
 |---|---|
-| `build_data.py` | Parses event GPX and FIT files into `data.js`. A course track is any file starting with `course`; riders are `<bib>_<Name>.gpx`/`.fit` (FIT parsed by `fit_reader.py`, stdlib only). Drops fixes without timestamps. An event with no rider files gets one synthetic "perfect match" rider (bib 0, "Upload GPX here") built from the course — select it and upload a GPX to verify a single track. |
-| `download_roads.py` | Queries the Overpass API for the highway network in the course bounding box padded by ~0.02° (~2 km); writes `roads.js`, keyed by event name and merged with existing entries (legacy flat-array files are migrated). |
-| `download_tiles.py` | Downloads OSM raster tiles for the bounds of each event in `data.js` padded by ~3 km (per event, so distant events don't tile the corridor between them), zooms 10–16; writes `tiles/` (untracked; sync to the tiles repo). |
+| `build_data.py` | Parses event GPX and FIT files into per-event bundles in `data/app/`. A course track is any file starting with `course`; riders are `<bib>_<Name>.gpx`/`.fit` (FIT parsed by `fit_reader.py`, stdlib only). Drops fixes without timestamps. An event with no rider files gets one synthetic "perfect match" rider (bib 0, "Upload GPX here") built from the course — select it and upload a GPX to verify a single track. |
+| `download_roads.py` | Queries the Overpass API for the highway network in the course bounding box padded by ~0.02° (~2 km); writes `data/app/<event>.roads.js` for that one event (events are independent files). |
+| `download_tiles.py` | Downloads OSM raster tiles for the bounds of each event in the `data/app/` bundles padded by ~3 km (per event, so distant events don't tile the corridor between them), zooms 10–16; writes `tiles/` (untracked; sync to the tiles repo). |
 | `data/events/<event>/export_tracks.py` | Per-event downloader for participant tracks from sledzkropki.pl. |
 
 All three pipeline scripts are idempotent and can be re-run; road and tile
@@ -58,7 +60,7 @@ and there is no CI for them:
 - `export_tracks.py` pulls participant GPX tracks from the race tracking
   platform (sledzkropki.pl) and is inherently event-specific.
 - `download_roads.py` fetches from Overpass and `download_tiles.py` from
-  OSM tile servers; results are committed (`roads.js` here, tiles in the
+  OSM tile servers; results are committed (`data/app/*.roads.js` here, tiles in the
   tiles repo) so the hosted site stays fully offline and GitHub Pages
   needs no build.
 
@@ -68,15 +70,14 @@ deployed by GitHub Actions on push. The tiles there add ~50 MB per event;
 if that ever becomes a problem, the escape hatch is GitHub Release assets
 (note: Release download URLs redirect without CORS headers, so `fetch()`
 would fail — but the app loads tiles via Leaflet's `<img>` layer, which
-follows redirects and is exempt from CORS; `data.js`/`roads.js` load via
+follows redirects and is exempt from CORS; the bundles load via
 `<script src>` and would need a same-origin host or a different mechanism).
 Google Drive and similar hosts do not work either way.
 
 ## Hosting
 
 GitHub Pages serves the repository root at
-<https://michal-fularz.github.io/coach-tommy-verifier/>. Because `data.js`
-and `roads.js` are committed, a deploy needs no build — push and the site
+<https://michal-fularz.github.io/coach-tommy-verifier/>. Because the per-event bundles are committed, a deploy needs no build — push and the site
 is live. Map tiles are served from
 <https://michal-fularz.github.io/coach-tommy-tiles/> (deployed by an
 Actions workflow in that repo; the Pages CDN can lag a few minutes after

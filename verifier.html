@@ -80,8 +80,7 @@
 </div>
 <div id="map"></div>
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="data.js"></script>
-<script src="roads.js"></script>
+<script src="data/app/events.js"></script>
 <script>
 "use strict";
 const R = 6371000, rad = d => d * Math.PI / 180;
@@ -432,11 +431,9 @@ const ROAD_TOL = 45;   // m — bypass path counts as "on road" within this
                        // the field; forest chords with no road are 100 m+)
 let roadGrid = null;
 function buildRoadGrid() {
-  const roads = window.VERIFIER_ROADS;
-  if (!roads) return null;
-  // roads.js is keyed by event name; a legacy flat array covers the one
-  // event it was generated for
-  const ways = Array.isArray(roads) ? roads : roads[event.name] || [];
+  // per-event roads file (data/app/<event>.roads.js); missing file just
+  // disables cut-confidence classification
+  const ways = window.VERIFIER_EVENT_ROADS || [];
   if (!ways.length) return null;
   const CELL = 0.005, idx = new Map(), segs = [];
   ways.forEach((w, wi) => {
@@ -829,13 +826,50 @@ function selectRider(rider) {
   redraw();
 }
 
+// Per-event lazy loading: data/app/events.js (loaded statically above) is a
+// tiny name manifest; each event's course/rider bundle and road network are
+// injected on first selection.
+const eventCache = new Map();
+let loadSeq = 0;
+function injectScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = res;
+    s.onerror = () => rej(new Error("failed to load " + src));
+    document.head.appendChild(s);
+  });
+}
+async function ensureEvent(name) {
+  if (!eventCache.has(name)) {
+    window.VERIFIER_EVENT_DATA = null;
+    window.VERIFIER_EVENT_ROADS = null;
+    await injectScript(`data/app/${name}.js`);
+    // roads are optional: without them cut confidence is not classified
+    try { await injectScript(`data/app/${name}.roads.js`); }
+    catch (e) { console.warn(e.message); }
+    eventCache.set(name, {
+      data: window.VERIFIER_EVENT_DATA,
+      roads: window.VERIFIER_EVENT_ROADS || [],
+    });
+  }
+  return eventCache.get(name);
+}
+async function selectEvent(name) {
+  const seq = ++loadSeq;   // ignore stale loads if the user switches mid-load
+  const ev = await ensureEvent(name);
+  if (seq !== loadSeq) return;
+  window.VERIFIER_EVENT_ROADS = ev.roads;
+  loadEvent(ev.data);
+}
+
 function init() {
   const evSel = document.getElementById("event");
-  window.VERIFIER_EVENTS.forEach((e, i) => {
+  window.VERIFIER_EVENT_NAMES.forEach((name, i) => {
     const o = document.createElement("option");
-    o.value = i; o.textContent = e.name; evSel.appendChild(o);
+    o.value = i; o.textContent = name; evSel.appendChild(o);
   });
-  evSel.onchange = () => loadEvent(window.VERIFIER_EVENTS[+evSel.value]);
+  evSel.onchange = () => selectEvent(window.VERIFIER_EVENT_NAMES[+evSel.value]);
   const auto = document.getElementById("autoT"), tol = document.getElementById("tol");
   auto.onchange = () => {
     tol.disabled = auto.checked;
@@ -847,7 +881,7 @@ function init() {
     document.getElementById("tolVal").textContent = TOL + " m";
     redraw();
   };
-  loadEvent(window.VERIFIER_EVENTS[0]);
+  selectEvent(window.VERIFIER_EVENT_NAMES[0]);
 }
 
 function loadEvent(e) {

@@ -18,8 +18,12 @@ const g0 = html.indexOf('const R = 6371000'), g1 = html.indexOf('const map = L.m
 const r0 = html.indexOf('function parseTrackFile'), r1 = html.indexOf('function setStatus');
 if (g0 < 0 || g1 <= g0 || r0 < 0 || r1 <= r0) { console.error('cannot locate inline script in verifier.html'); process.exit(1); }
 const { reconstructTimes, hav } = new Function(html.slice(g0, g1) + '\n' + html.slice(r0, r1) + '; return { reconstructTimes, hav };')();
-const dataJs = readFileSync(join(root, 'data.js'), 'utf8');
-const events = JSON.parse(dataJs.slice(dataJs.indexOf('=') + 1).replace(/;\s*$/, ''));
+const manifest = readFileSync(join(root, 'data', 'app', 'events.js'), 'utf8');
+const names = JSON.parse(manifest.slice(manifest.indexOf('=') + 1).replace(/;\s*$/, ''));
+const events = names.map(name => {
+  const js = readFileSync(join(root, 'data', 'app', `${name}.js`), 'utf8');
+  return JSON.parse(js.slice(js.indexOf('=') + 1).replace(/;\s*$/, ''));
+});
 
 // mulberry32: fixed-seed PRNG so failures are reproducible
 function mulberry32(seed) {

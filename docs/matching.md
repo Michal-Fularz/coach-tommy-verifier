@@ -9,11 +9,11 @@ smoothing → adaptive threshold → coverage → cut detection → confidence**
 
 ## Inputs
 
-- `data.js` — the official course polyline (and waypoints) plus every
-  rider's track: `[lat, lng, ele, unix_time, speed_kmh]` per fix. Built by
-  `build_data.py` from event GPX files.
-- `roads.js` — OSM road polylines around the event area, used only to
-  classify cut confidence.
+- `data/app/<event>.js` — the official course polyline (and waypoints)
+  plus every rider's track: `[lat, lng, ele, unix_time, speed_kmh]` per fix.
+  Built by `build_data.py` from event GPX files.
+- `data/app/<event>.roads.js` — OSM road polylines around the event area,
+  used only to classify cut confidence.
 
 Distances use the haversine formula; point-to-segment distance uses a planar
 equirectangular approximation scaled by `cos(latitude)` at the segment's
@@ -194,7 +194,8 @@ truth (with one caveat on small cuts):
 
 ## Known limitations
 
-- Classification depends on the OSM road snapshot in `roads.js`; a new
+- Classification depends on the OSM road snapshot in the event's
+  `data/app/<event>.roads.js`; a new
   shortcut on an unmapped path will not register as "on road".
 - The ~30 s cadence mode can hide real cuts behind `probable`/`uncertain`,
   and its loose cut bracketing inflates both the ridden path and the

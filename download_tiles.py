@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Download map tiles covering the event area into tiles/ for offline use.
 
-Uses OpenStreetMap raster tiles. Bounds are derived per event from data.js
+Uses OpenStreetMap raster tiles. Bounds are derived per event from the
+per-event bundles in data/app/
 (course + riders) padded by ~3 km, so distant events don't tile the corridor
 between them. Native zooms 11-15 (page displays up to z16 by
 upscaling). Usage: python3 download_tiles.py
@@ -41,7 +42,12 @@ def event_bounds(ev):
 
 
 def main():
-    data = json.loads((HERE / "data.js").read_text().split("=", 1)[1].rstrip().rstrip(";"))
+    manifest = (HERE / "data" / "app" / "events.js").read_text().split("=", 1)[1].rstrip().rstrip(";")
+    names = json.loads(manifest)
+    data = []
+    for n in names:
+        js = (HERE / "data" / "app" / f"{n}.js").read_text().split("=", 1)[1].rstrip().rstrip(";")
+        data.append(json.loads(js))
     bounds = [event_bounds(ev) for ev in data]
     total = 0
     for z in range(ZMIN, ZMAX + 1):
