@@ -124,15 +124,36 @@ def write_js(path, var, payload):
     print(f"  wrote {path.name} ({path.stat().st_size / 1e6:.1f} MB)")
 
 
+def read_manifest(path):
+    if not path.exists():
+        return []
+    m = re.search(
+        r"window\.VERIFIER_EVENT_NAMES\s*=\s*(.*?);\s*$",
+        path.read_text(encoding="utf-8"), re.S,
+    )
+    return json.loads(m.group(1)) if m else []
+
+
 def main():
-    dirs = [Path(a) for a in sys.argv[1:]] or sorted(
+    explicit = [Path(a) for a in sys.argv[1:]]
+    dirs = explicit or sorted(
         (d for d in DEFAULT_EVENTS.iterdir() if d.is_dir()),
         key=lambda d: (d.name != DEFAULT_EVENT, d.name),
     )
     events = [e for d in dirs if (e := bundle_event(d))]
     out_dir = HERE / "data" / "app"
     out_dir.mkdir(parents=True, exist_ok=True)
-    write_js(out_dir / "events.js", "VERIFIER_EVENT_NAMES", [e["name"] for e in events])
+    manifest = out_dir / "events.js"
+    names = [e["name"] for e in events]
+    if explicit:
+        # partial regeneration: keep every other bundled event in the
+        # manifest (default first, then previous order, new events appended)
+        merged = []
+        for n in [DEFAULT_EVENT, *read_manifest(manifest), *names]:
+            if n not in merged:
+                merged.append(n)
+        names = merged
+    write_js(manifest, "VERIFIER_EVENT_NAMES", names)
     for e in events:
         write_js(out_dir / f"{e['name']}.js", "VERIFIER_EVENT_DATA", e)
 
