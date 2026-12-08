@@ -36,14 +36,18 @@ print(f"manifest: {len(snap_files)} snapshots, gap_from={manifest['gap_from_ms']
 
 
 def norm_point(p):
-    """Map a legacy (lt/lg/t seconds) or v2 (lat/lng/t_ms) point to v2 shape."""
+    """Map a legacy (lt=lon, lg=lat, t seconds) or v2 (lat/lng/t_ms) point to v2 shape.
+
+    The legacy payload's field names are counterintuitive: `lt` carries the
+    longitude (~17) and `lg` the latitude (~52) for this event's location.
+    """
     if "t_ms" in p:
         return p
     return {
         "uid": p["uid"],
         "t_ms": p["t"] * 1000 if p["t"] < 10_000_000_000 else p["t"],
-        "lat": p["lt"],
-        "lng": p["lg"],
+        "lat": p["lg"],
+        "lng": p["lt"],
         "alt_m": p.get("a"),
     }
 
@@ -73,7 +77,8 @@ for i, f in enumerate(snap_files):
     print(f"  {f}: {n} new points", flush=True)
 
 # gap chunk: everything after the last snapshot
-gap_from = manifest.get("gap_from_ms", manifest.get("gap_from", 0)) // 1000
+gap_from = manifest.get("gap_from_ms", manifest.get("gap_from", 0))
+gap_from = gap_from // 1000 if gap_from > 10_000_000_000 else gap_from
 total_gap = 0
 while gap_from:
     d = fetch_json(f"{BASE}/api/v1/events/{EVENT_ID}/tracks/gap/{gap_from}?limit=50000")
