@@ -5,14 +5,15 @@ description: Load this skill when adding a new race/event to coach-tommy-verifie
 
 # Add a new race to Coach Tommy Verifier
 
-End-to-end procedure for adding one race. Work in `/Users/michalfularz/p/coach-tommy-verifier`
-(the "verifier repo"); tiles ship from the sibling repo
-`/Users/michalfularz/p/coach-tommy-tiles` ("tiles repo").
+End-to-end procedure for adding one race. Work in the verifier repo (this
+repo); tiles ship from the sibling repo `../coach-tommy-tiles` ("tiles repo").
 
 ## 0. Prerequisites
 
 - The race's live tracking URL (e.g. `https://beta.sledzgps.pl/events/<name>`)
-  and access to its participant tracks.
+  and access to its participant tracks. `export_tracks.py` pulls from the
+  tracking API at `https://api.sledzkropki.pl` — the beta URL is only the
+  human-facing event page.
 - Event name convention: lowercase snake case matching the tracking platform
   name + distance, e.g. `zimowy_szwung_2026_150`. The directory name under
   `data/events/` IS the event name used everywhere (manifest, bundles, roads).
@@ -25,6 +26,8 @@ End-to-end procedure for adding one race. Work in `/Users/michalfularz/p/coach-t
 1. Create `data/events/<event>/`. Get participant tracks via the event's
    `export_tracks.py` (each event dir keeps its own copy, adapted to the
    platform's URL), or copy files in manually.
+   - `export_tracks.py` writes raw snapshots to `data/events/<event>/_raw_json/`
+     — that dir is NOT gitignored, so exclude it when committing.
 2. Start a feature branch off latest `main` — all of the following lands via
    one PR (reviewed, then merged with `gh pr merge <N> --merge --delete-branch`).
 3. `python3 build_data.py data/events/<event>`
@@ -32,6 +35,9 @@ End-to-end procedure for adding one race. Work in `/Users/michalfularz/p/coach-t
      into `data/app/events.js` (default event `zimowy_szwung_2026_50` stays first).
    - An event with no rider files gets one synthetic "perfect match" rider
      (bib 0, "Upload GPX here") — that's intended, for single-track verification.
+4. Append `<event>` to the `NAMES` array in `checks/load.test.mjs` (the test
+   asserts the manifest equals that list verbatim — a new event breaks it
+   until `NAMES` is updated).
 
 ## 2. Roads (Overpass, per event)
 
@@ -57,11 +63,14 @@ python3 download_tiles.py
 
 ```
 rsync -a --delete tiles/ ../coach-tommy-tiles/tiles/
-cd ../coach-tommy-tiles && git add -A && git commit -m "tiles: <event> corridor" && git push
+cd ../coach-tommy-tiles && git checkout -b tiles-<event> && git add -A
+git commit -m "tiles: <event> corridor" && git push -u origin tiles-<event>
 ```
 
-- The push triggers the Pages deploy; tile URLs can 404 for a few minutes
-  while the CDN propagates. Spot-check one new tile URL before concluding.
+- The tiles repo lands changes via feature branch + PR (per its README);
+  merging to its `main` triggers the Pages deploy. Tile URLs can 404 for a
+  few minutes while the CDN propagates — spot-check one new tile URL before
+  concluding.
 
 ## 4. Verify
 
@@ -73,7 +82,10 @@ node checks/reconstruct.test.mjs                # matching; 3 expected skips
 
 ## 5. Ship
 
-1. Commit verifier changes (bundles + roads file) on the feature branch.
+1. Commit on the feature branch: `data/events/<event>/` (course + rider
+   tracks and `export_tracks.py`, but **exclude `_raw_json/`**),
+   `data/app/events.js`, `data/app/<event>.js`, `data/app/<event>.roads.js`,
+   and `checks/load.test.mjs`.
 2. `gh pr create`, then delegate review via the `mf-delegate-pr-review` skill
    (engine `agy`, model `gemini-4-hydrogen-high`), run in background; on
    APPROVED merge, on CHANGES_REQUESTED fix and re-review.
@@ -82,9 +94,9 @@ node checks/reconstruct.test.mjs                # matching; 3 expected skips
 
 ## Gotchas
 
-- Tiles and roads are committed data: the hosted Pages site needs no build,
-  so regenerated bundles must be committed, not left local.
-- Never put tiles in the verifier repo — they live only in coach-tommy-tiles
-  plus the local gitignored `tiles/` working dir.
+- Event bundles and roads are committed data: the hosted Pages site needs no
+  build, so regenerated bundles must be committed, not left local. Tiles
+  never enter the verifier repo — they live only in coach-tommy-tiles plus
+  the local gitignored `tiles/` working dir.
 - If a roads bundle shrinks a lot (e.g. after a corridor change), check the
   way-count assertions in `checks/load.test.mjs` and adjust if needed.
