@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Download OSM road geometry for an event area via Overpass API.
+"""Download OSM road geometry for an event corridor via Overpass API.
 
-Writes data/app/<event>.roads.js next to this script:
-window.VERIFIER_EVENT_ROADS = [...ways] for that one event; events are
-independent files, regenerating one never touches the others. Each way is
-{"pts": [[lat,lng], ...], "t": highway}. Used by the verifier to tell real
-shortcuts (ridden along an actual road) from GPS-approximation artifacts
-(chord over terrain with no road).
+Queries ways within ~2 km of the event's course track (corridor fetch,
+matching download_tiles.py) instead of the padded bounding box — a long
+wandering course no longer pulls roads from mostly-empty land around it.
+Course points are decimated to ~1 km spacing to keep the query small.
+
+Writes data/app/<event>.roads.js: window.VERIFIER_EVENT_ROADS = [...ways] for
+that one event; events are independent files, regenerating one never touches
+the others. Each way is {"pts": [[lat,lng], ...], "t": highway}. Used by the
+verifier to tell real shortcuts (ridden along an actual road) from
+GPS-approximation artifacts (chord over terrain with no road).
 
 Usage: python3 download_roads.py <event_dir>
 """
 import json
+import math
 import sys
 import time
 import urllib.parse
@@ -23,31 +28,48 @@ OVERPASS_MIRRORS = (
     "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
 )
-MARGIN = 0.02  # deg ~2 km beyond course bbox
+CORRIDOR_M = 2000  # m around the course/rider polyline
+DECIMATE_KM = 1.0  # keep a track point only if >= this far from the last kept one
 HIGHWAYS = (
     "motorway|trunk|primary|secondary|tertiary|unclassified|residential|"
     "living_street|service|track|path|cycleway|footway|pedestrian|road"
 )
 
 
-def course_bbox(event_dir):
-    """bbox from any course*.gpx in the event dir (falls back to all gpx)."""
+def course_points(event_dir):
+    """(lat, lng) points from course*.gpx, falling back to all gpx."""
     from xml.etree import ElementTree as ET
     NS = {"g": "http://www.topografix.com/GPX/1/1"}
     gpxs = sorted(Path(event_dir).glob("*.gpx"))
     course = next((g for g in gpxs if g.name.startswith("course")), gpxs[0])
     root = ET.parse(course).getroot()
-    lats, lngs = [], []
-    for p in root.findall(".//g:trkpt", NS):
-        lats.append(float(p.get("lat")))
-        lngs.append(float(p.get("lon")))
-    return min(lats) - MARGIN, min(lngs) - MARGIN, max(lats) + MARGIN, max(lngs) + MARGIN
+    return [(float(p.get("lat")), float(p.get("lon")))
+            for p in root.findall(".//g:trkpt", NS)]
 
 
-def fetch(bbox):
+def decimate(pts, step_km=DECIMATE_KM):
+    """Keep the first point and every point >= step_km (great-circle-ish,
+    planar approx) from the last kept one."""
+    kept = []
+    last = None
+    for lat, lng in pts:
+        if last is None:
+            kept.append((lat, lng))
+            last = (lat, lng)
+            continue
+        d_km = math.hypot((lat - last[0]) * 111.0,
+                          (lng - last[1]) * 111.0 * math.cos(math.radians(lat)))
+        if d_km >= step_km:
+            kept.append((lat, lng))
+            last = (lat, lng)
+    return kept
+
+
+def fetch(pts):
+    coords = ",".join(f"{lat},{lng}" for lat, lng in pts)
     q = f"""
 [out:json][timeout:180];
-way["highway"~"^({HIGHWAYS})$"]({bbox[0]},{bbox[1]},{bbox[2]},{bbox[3]});
+way["highway"~"^({HIGHWAYS})$"](around:{CORRIDOR_M},{coords});
 out geom;
 """
     data = urllib.parse.urlencode({"data": q}).encode()
@@ -68,17 +90,17 @@ def main():
     event_dir = sys.argv[1] if len(sys.argv) > 1 else str(
         HERE / "data" / "events" / "zimowy_szwung_2026_50")
     event_name = Path(event_dir).name
-    bbox = course_bbox(event_dir)
-    print(f"bbox: {bbox}")
-    js = fetch(bbox)
+    pts = decimate(course_points(event_dir))
+    print(f"{len(pts)} query points (corridor {CORRIDOR_M} m)")
+    js = fetch(pts)
     ways = []
     for el in js.get("elements", []):
         geom = el.get("geometry") or []
-        pts = [[round(p["lat"], 5), round(p["lon"], 5)]
-               for p in geom if p.get("lat") is not None]
-        if len(pts) >= 2:
+        wpts = [[round(p["lat"], 5), round(p["lon"], 5)]
+                for p in geom if p.get("lat") is not None]
+        if len(wpts) >= 2:
             ways.append({
-                "pts": pts,
+                "pts": wpts,
                 "t": el.get("tags", {}).get("highway", "?"),
             })
     out = HERE / "data" / "app" / f"{event_name}.roads.js"
