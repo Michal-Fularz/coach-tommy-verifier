@@ -50,6 +50,10 @@
   <a class="back" href="index.html">&larr; Coach Tommy Random</a>
   <h1><img src="assets/icon.jpg" alt=""> Coach Tommy Verifier</h1>
   <label>Event<br><select id="event"></select></label>
+  <div class="ctl">
+    <label><input type="checkbox" id="showAll"> Show all events</label>
+    <div>Hidden events still load — this only trims the list (saved per browser).</div>
+  </div>
   <h2>Riders</h2>
   <div id="riders"></div>
   <h2>Threshold</h2>
@@ -81,6 +85,7 @@
 <div id="map"></div>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="data/app/events.js"></script>
+<script src="data/app/event_config.js"></script>
 <script>
 "use strict";
 const R = 6371000, rad = d => d * Math.PI / 180;
@@ -826,8 +831,9 @@ function selectRider(rider) {
 }
 
 // Per-event lazy loading: data/app/events.js (loaded statically above) is a
-// tiny name manifest; each event's course/rider bundle and road network are
-// injected on first selection.
+// tiny name manifest of every bundled event; each event's course/rider bundle
+// and road network are injected on first selection. The chooser's default
+// visibility subset comes from data/app/event_config.js.
 const eventCache = new Map();   // name -> Promise<{data, roads}> (settled or in flight)
 let loadSeq = 0;
 function injectScript(src, read) {
@@ -869,13 +875,52 @@ async function selectEvent(name) {
   loadEvent(ev.data, ev.roads);
 }
 
+const SHOW_ALL_KEY = "verifier.showAllEvents";
+// localStorage can be undefined (test sandbox) or throw (strict browser
+// storage-blocking policies) — degrade to a session-only preference.
+function readShowAll() {
+  try { return window.localStorage && window.localStorage.getItem(SHOW_ALL_KEY) === "1"; }
+  catch (e) { return false; }
+}
+function writeShowAll(on) {
+  try { if (window.localStorage) window.localStorage.setItem(SHOW_ALL_KEY, on ? "1" : "0"); }
+  catch (e) { /* session-only */ }
+}
+// Chooser visibility: VERIFIER_EVENT_NAMES is the full data layer; the
+// default-visible subset comes from event_config.js (window.VERIFIER_EVENT_DEFAULTS).
+// "Show all events" reveals the rest, persisted per browser in localStorage.
+function visibleEventNames() {
+  const all = window.VERIFIER_EVENT_NAMES;
+  if (!readShowAll()) {
+    const defaults = (window.VERIFIER_EVENT_DEFAULTS || []).filter(n => all.includes(n));
+    return defaults.length ? defaults : [...all];
+  }
+  return [...all];
+}
+function refreshEventOptions(selected) {
+  const evSel = document.getElementById("event");
+  const names = visibleEventNames();
+  evSel.replaceChildren();
+  names.forEach(name => {
+    const o = document.createElement("option");
+    o.value = name; o.textContent = name; evSel.appendChild(o);
+  });
+  if (selected && names.includes(selected)) evSel.value = selected;
+}
 function init() {
   const evSel = document.getElementById("event");
-  window.VERIFIER_EVENT_NAMES.forEach((name, i) => {
-    const o = document.createElement("option");
-    o.value = i; o.textContent = name; evSel.appendChild(o);
-  });
-  evSel.onchange = () => selectEvent(window.VERIFIER_EVENT_NAMES[+evSel.value]);
+  const showAll = document.getElementById("showAll");
+  showAll.checked = readShowAll();
+  showAll.onchange = () => {
+    writeShowAll(showAll.checked);
+    const selected = evSel.value;
+    refreshEventOptions(selected);
+    // hiding the currently selected event must also switch the view, or the
+    // dropdown and the map desync (and re-picking the option wouldn't fire)
+    if (!visibleEventNames().includes(selected)) selectEvent(visibleEventNames()[0]);
+  };
+  refreshEventOptions();
+  evSel.onchange = () => selectEvent(evSel.value);
   const auto = document.getElementById("autoT"), tol = document.getElementById("tol");
   auto.onchange = () => {
     tol.disabled = auto.checked;
@@ -887,7 +932,7 @@ function init() {
     document.getElementById("tolVal").textContent = TOL + " m";
     redraw();
   };
-  selectEvent(window.VERIFIER_EVENT_NAMES[0]);
+  selectEvent(visibleEventNames()[0]);
 }
 
 function loadEvent(e, roads) {

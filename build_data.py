@@ -26,7 +26,7 @@ NS = {"g": "http://www.topografix.com/GPX/1/1"}
 HERE = Path(__file__).resolve().parent
 DEFAULT_EVENTS = HERE / "data" / "events"
 # bundled first, so the verifier's dropdown starts with it and loads it by
-# default (the app loads VERIFIER_EVENT_NAMES[0])
+# default (the app loads the chooser's default, VERIFIER_EVENT_DEFAULTS[0])
 DEFAULT_EVENT = "zimowy_szwung_2026_50"
 
 
@@ -147,11 +147,19 @@ def main():
     names = [e["name"] for e in events]
     if explicit:
         # partial regeneration: keep every other bundled event in the
-        # manifest (default first, then previous order, new events appended)
+        # manifest (default first, then previous order, new events appended),
+        # and self-heal: any event dir with a course file belongs in the
+        # manifest (the UI's default-visibility policy lives in
+        # data/app/event_config.js, not here)
         merged = []
         for n in [DEFAULT_EVENT, *read_manifest(manifest), *names]:
             if n not in merged:
                 merged.append(n)
+        for d in sorted(DEFAULT_EVENTS.iterdir()):
+            # manifest lists events with a committed bundle, so require the
+            # bundle file — a course-only dir would break download_tiles.py
+            if d.is_dir() and d.name not in merged and (out_dir / f"{d.name}.js").exists():
+                merged.append(d.name)
         names = merged
     write_js(manifest, "VERIFIER_EVENT_NAMES", names)
     for e in events:
