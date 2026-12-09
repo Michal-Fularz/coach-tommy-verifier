@@ -65,7 +65,7 @@
   #verdict.empty { border-left: 5px solid #bdb5a8; }
   #verdict.empty .vtitle { color: var(--muted); font-weight: 500; font-size: 15px; }
   /* Tappable evidence rows */
-  .evidence { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  #evidence { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
   .evrow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; min-height: 48px; cursor: pointer; }
   .evrow .evmain { flex: 1; min-width: 0; }
   .evrow .evsub { display: block; font-size: 13px; color: var(--muted); font-weight: 400; margin-top: 2px; }
@@ -79,7 +79,7 @@
   /* Mobile: map-first with bottom sheet */
   #sheetHandle { display: none; }
   @media (max-width: 720px) {
-    body { flex-direction: column; }
+    body { flex-direction: column-reverse; }
     #map { flex: 1; min-height: 0; }
     #sidebar { width: 100%; min-width: 0; border-right: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 18px rgba(0,0,0,.18); padding: 6px 14px calc(14px + env(safe-area-inset-bottom)); max-height: 62dvh; flex-shrink: 0; }
     #sheetHandle { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; background: none; border: 0; padding: 6px 0 2px; cursor: pointer; }
@@ -441,7 +441,11 @@ function applyUploadedTrack(file) {
     const same = event === targetEvent;
     if (same) {
       const row = document.querySelector(`.rider[data-name="${CSS.escape(riderKey(rider))}"]`);
-      if (row) row.querySelector(".bib").textContent = `#${rider.bib} · 1 s`;
+      if (row) {
+        row.querySelector(".bib").textContent = `#${rider.bib} · 1 s`;
+        const dot = row.querySelector(".dot");
+        if (dot) dot.className = "dot none"; // stale verdict until re-analyzed
+      }
     }
     const cad = medianCadence(pts);
     let msg = `${file.name}: ${pts.length} fixes, median cadence ` +
@@ -771,7 +775,7 @@ function analyze(rider, sm, T) {
     for (let i = a; i < b; i++) dist += segLen[i];
     for (let i = a; i <= b; i++) if (devs[i] > maxDev) maxDev = devs[i];
     return { dist, dur: pts[b][3] - pts[a][3], t0: pts[a][3],
-             maxDev, km: cache.get(rider).s[a] };
+             maxDev, km: cache.get(rider).s[a], idx: a };
   }).sort((x, y) => y.dist - x.dist);
   return { ridden, offDist, offTime, driftDist, maxDev, maxDevAt: pts[maxDevI][3], excursions: exc, courseLen: cum[cum.length - 1] };
 }
@@ -824,7 +828,7 @@ function flyToCut(c) {
   const layer = cutLayers.get(c);
   if (!layer) return;
   map.flyToBounds(layer.getBounds(), { padding: [40, 40], maxZoom: 16 });
-  setTimeout(() => layer.openPopup(), 450);
+  map.once("moveend", () => { if (cutsLayer.hasLayer(layer)) layer.openPopup(); });
 }
 
 function drawTrack(rider, sm) {
@@ -854,10 +858,10 @@ function drawTrack(rider, sm) {
   flush(pts.length - 1);
 }
 
-function verdictFor(a, cuts) {
+function verdictFor(a, cov, cuts) {
   const confirmed = cuts.filter(c => c.conf === "confirmed");
   const potential = cuts.filter(c => c.conf !== "confirmed");
-  const covPct = a.courseLen ? Math.round(100 * (a.courseLen - cuts.reduce((s, c) => s + c.arc, 0)) / a.courseLen) : 100;
+  const covPct = a.courseLen ? Math.round(100 * cov.coveredArc / a.courseLen) : 100;
   if (confirmed.length) {
     const total = Math.round(confirmed.reduce((s, c) => s + c.arc, 0));
     const where = confirmed.length === 1
@@ -877,7 +881,7 @@ function verdictFor(a, cuts) {
 function showStats(rider, a, cov, cuts) {
   const pct = a.ridden ? (100 * a.offDist / a.ridden).toFixed(1) : "0";
   const covPct = (100 * cov.coveredArc / a.courseLen).toFixed(1);
-  const v = verdictFor(a, cuts);
+  const v = verdictFor(a, cov, cuts);
   const verdictEl = document.getElementById("verdict");
   verdictEl.className = v.level;
   verdictEl.innerHTML = `<div class="vtitle">${v.title}</div><div class="vsub">${v.sub}</div>`;
@@ -912,10 +916,8 @@ function showStats(rider, a, cov, cuts) {
         `km ${(e.km / 1000).toFixed(1)} — ${Math.round(e.dist)} m off course`,
         `${fmtT(e.t0)} · ${fmtDur(e.dur)} · max ${Math.round(e.maxDev)} m away`,
         () => {
-          const idx = cache.get(rider).s.findIndex(s => Math.abs(s - e.km) < 1);
           const pts = rider.points;
-          const i = idx >= 0 ? idx : 0;
-          if (pts[i]) map.flyTo([pts[i][0], pts[i][1]], Math.max(map.getZoom(), 15));
+          if (pts[e.idx]) map.flyTo([pts[e.idx][0], pts[e.idx][1]], Math.max(map.getZoom(), 15));
         });
     }
   }
@@ -1084,10 +1086,13 @@ function init() {
   const evSel = document.getElementById("event");
   const showAll = document.getElementById("showAll");
   const handle = document.getElementById("sheetHandle");
-  if (handle) handle.onclick = () => document.body.classList.toggle("sheet-collapsed");
+  if (handle) handle.onclick = () => {
+    document.body.classList.toggle("sheet-collapsed");
+    map.invalidateSize();
+  };
   const search = document.getElementById("riderSearch");
   if (search) search.oninput = () => {
-    const q = search.value.trim().toLowerCase();
+    const q = search.value.trim().toLowerCase().replace(/^#/, "");
     document.querySelectorAll(".rider").forEach(el => {
       el.style.display = !q || el.dataset.name.toLowerCase().includes(q) ? "" : "none";
     });
@@ -1146,7 +1151,7 @@ function loadEvent(e, roads) {
   document.getElementById("stravaFile").disabled = true;
   document.getElementById("stravaFile").value = "";
   setStatus("Select a rider first.");
-  riderLayer.clearLayers(); cutsLayer.clearLayers();
+  riderLayer.clearLayers(); cutsLayer.clearLayers(); cutLayers.clear();
 }
 
 init();
