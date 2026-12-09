@@ -888,11 +888,15 @@ function drawTrack(rider, sm) {
 // ~30 s data): a 1 s upload has 10k+ fixes and dots would blob into
 // a solid line. The line between fixes is interpolation — the dots
 // are the actual evidence (chords straight-lining curves vs. fixes
-// following a road).
+// following a road). Also hidden below zoom 14: at course-overview
+// zoom even 5 s fixes merge into a dotted smear; the toggle stays
+// the master switch and zooming back in restores the dots.
+const POINTS_MIN_ZOOM = 14;
 function drawPoints(rider, sm) {
   pointsLayer.clearLayers();
   const toggle = document.getElementById("showPoints");
   if (!toggle || !toggle.checked) return;
+  if (map.getZoom() < POINTS_MIN_ZOOM) return;
   const pts = rider.points;
   const cad = medianCadence(pts);
   if (!isFinite(cad) || cad <= 2) return;
@@ -1220,6 +1224,9 @@ function init() {
   if (showPts) showPts.onchange = () => {
     if (currentRider) drawPoints(currentRider, cache.get(currentRider).sm);
   };
+  map.on("zoomend", () => {
+    if (currentRider) drawPoints(currentRider, cache.get(currentRider).sm);
+  });
   // preload the default event in the background; stage 1 stays up
   // until the user explicitly picks an event
   selectEvent(visibleEventNames()[0], { hideStage: false });
