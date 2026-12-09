@@ -173,6 +173,9 @@ test('event visibility: defaults shown by default, full list via config data', a
   assert.deepEqual([...sb.window.VERIFIER_EVENT_NAMES], NAMES);
   assert.ok(!NAMES.includes('zimowy_szwung_2026_100') && !NAMES.includes('zimowy_szwung_2026_150'),
     'local-only events are not in the published manifest');
+  // defaults == manifest today, so the no-op toggle starts hidden
+  assert.equal(vm.runInContext('document.getElementById("showAllWrap").hidden', sb), true,
+    'show-all toggle hidden when defaults == manifest');
   // event_config.js picks the default-visible subset, all valid names.
   // Today defaults == manifest (the only non-default events are the
   // local-only ones, absent from the manifest entirely).
@@ -190,6 +193,10 @@ test('event visibility: defaults shown by default, full list via config data', a
   // opt-in/opt-out produce distinct lists.
   vm.runInContext("window.VERIFIER_EVENT_NAMES = [...window.VERIFIER_EVENT_NAMES, 'fake_hidden_event'];", sb);
   const EXTENDED = [...NAMES, 'fake_hidden_event'];
+  // with a hidden event present the toggle must be visible again
+  vm.runInContext('refreshEventOptions()', sb);
+  assert.equal(vm.runInContext('document.getElementById("showAllWrap").hidden', sb), false,
+    'show-all toggle visible when defaults ⊊ manifest');
   // opting in via localStorage reveals the full published list
   vm.runInContext("window.localStorage = { getItem: k => k === 'verifier.showAllEvents' ? '1' : null };", sb);
   assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], EXTENDED);
