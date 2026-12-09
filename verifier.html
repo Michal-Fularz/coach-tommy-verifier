@@ -22,7 +22,6 @@
   h1 img { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #d5cfc5; object-fit: cover; flex-shrink: 0; }
   h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #7c7468; margin: 18px 0 6px; }
   select, button, input[type="search"] { font: inherit; font-size: 16px; padding: 10px 12px; min-height: 44px; background: #fff; border: 1px solid #d5cfc5; border-radius: 8px; color: inherit; }
-  #event { width: 100%; margin-top: 4px; }
   #riderSearch { width: 100%; margin: 8px 0 6px; }
   #riders { display: flex; flex-direction: column; gap: 2px; }
   .rider { padding: 10px; min-height: 44px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -76,6 +75,18 @@
   /* Map legend overlay (desktop: inside map; mobile: hidden, legend lives in sheet) */
   #mapLegend { background: rgba(255,255,255,.92); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5; max-width: 230px; }
   #mapLegend .legend { margin-top: 2px; font-size: 12px; }
+  /* Stage 1: event picker (full-screen until an event is chosen) */
+  #eventStage { position: fixed; inset: 0; z-index: 2000; background: var(--bg); overflow-y: auto; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); }
+  #eventStage[hidden] { display: none; }
+  #eventStage .inner { max-width: 520px; margin: 0 auto; }
+  #eventStage h1 { font-size: 20px; }
+  .evbtn { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 14px 16px; min-height: 56px; margin-top: 8px; cursor: pointer; font-size: 16px; }
+  .evbtn .chev { color: var(--muted); flex-shrink: 0; }
+  .evbtn.current { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+  #backToEvents { width: 100%; text-align: left; margin-bottom: 10px; cursor: pointer; }
+  /* Rider picker collapsed state (after a rider is picked) */
+  #ridersWrap.collapsed #riders, #ridersWrap.collapsed #riderSearch { display: none; }
+  #riderToggle { width: 100%; text-align: left; cursor: pointer; margin-top: 6px; }
   /* Mobile: map-first with bottom sheet */
   #sheetHandle { display: none; }
   @media (max-width: 720px) {
@@ -92,19 +103,31 @@
 </style>
 </head>
 <body>
+<div id="eventStage">
+  <div class="inner">
+    <a class="back" href="index.html">&larr; Coach Tommy Random</a>
+    <h1><img src="assets/icon.jpg" alt=""> Coach Tommy Verifier</h1>
+    <p style="margin:0 0 6px">Choose an event to verify rider tracks against its official course.</p>
+    <div id="eventList"></div>
+    <div id="eventError" class="note" style="color:var(--bad); font-weight:600" hidden></div>
+    <div class="ctl" style="margin-top:14px">
+      <label><input type="checkbox" id="showAll"> Show all events</label>
+      <div class="note" style="margin-top:2px">Hidden events still load — this only trims the list (saved per browser).</div>
+    </div>
+  </div>
+</div>
 <div id="sidebar">
   <button id="sheetHandle" type="button" aria-label="Toggle panel"></button>
   <div id="sheetBody">
-  <a class="back" href="index.html">&larr; Coach Tommy Random</a>
+  <button id="backToEvents" type="button">&larr; Events</button>
+  <div id="currentEvent" class="note" style="margin:2px 0 0"></div>
   <h1><img src="assets/icon.jpg" alt=""> Coach Tommy Verifier</h1>
-  <label>Event<br><select id="event"></select></label>
-  <div class="ctl">
-    <label><input type="checkbox" id="showAll"> Show all events</label>
-    <div class="note" style="margin-top:2px">Hidden events still load — this only trims the list (saved per browser).</div>
-  </div>
   <h2>Riders</h2>
-  <input type="search" id="riderSearch" placeholder="Search name or bib…" autocomplete="off">
-  <div id="riders"></div>
+  <div id="ridersWrap">
+    <input type="search" id="riderSearch" placeholder="Search name or bib…" autocomplete="off">
+    <div id="riders"></div>
+  </div>
+  <button id="riderToggle" type="button" hidden>Change rider</button>
   <div id="verdict" class="empty"><div class="vtitle">Select a rider to see the verdict.</div></div>
   <div id="evidence"></div>
   <details id="detailsBox">
@@ -885,34 +908,52 @@ function showStats(rider, a, cov, cuts) {
   const verdictEl = document.getElementById("verdict");
   verdictEl.className = v.level;
   verdictEl.innerHTML = `<div class="vtitle">${v.title}</div><div class="vsub">${v.sub}</div>`;
-  // Evidence: tappable rows that fly the map to the spot
+  // Evidence: tappable rows that fly the map to the spot.
+  // Confirmed cuts are listed directly; possible cuts sit behind an
+  // expander (the verdict above still warns about them). Rows carry
+  // the full audit detail (depth, road %, fix gap) so Technical
+  // details no longer needs duplicate cut/excursion tables.
   const evBox = document.getElementById("evidence");
   evBox.innerHTML = "";
-  const mkRow = (cls, main, sub, onclick) => {
+  const mkRow = (parent, cls, main, sub, onclick) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "evrow " + cls;
     b.innerHTML = `<span class="evmain">${main}<span class="evsub">${sub}</span></span><span class="evchev">›</span>`;
     b.onclick = onclick;
-    evBox.appendChild(b);
+    parent.appendChild(b);
   };
-  if (cuts.length) {
-    const h = document.createElement("h2"); h.textContent = "Cut sections — tap to view"; evBox.appendChild(h);
-    for (const c of cuts.slice(0, 10)) {
-      const label = c.conf === "confirmed" ? "Confirmed cut" : "Possible cut — check manually";
-      mkRow(c.conf === "confirmed" ? "confirmed" : "potential",
-        `km ${(c.km / 1000).toFixed(1)} — ${label}`,
-        `${Math.round(c.arc)} m skipped · saved ${Math.round(c.saved)} m · ${fmtDur(c.dur)}`,
+  const confirmed = cuts.filter(c => c.conf === "confirmed");
+  const possible = cuts.filter(c => c.conf !== "confirmed");
+  const cutSub = c => `${Math.round(c.arc)} m skipped · saved ${Math.round(c.saved)} m · depth ${Math.round(c.depth)} m · road ${c.roadFrac}% · gap ${Math.round(c.maxDt)} s · ${fmtDur(c.dur)}`;
+  if (confirmed.length) {
+    const h = document.createElement("h2"); h.textContent = "Confirmed cuts — tap to view"; evBox.appendChild(h);
+    for (const c of confirmed) {
+      mkRow(evBox, "confirmed",
+        `km ${(c.km / 1000).toFixed(1)} — Confirmed cut`,
+        cutSub(c),
         () => flyToCut(c));
     }
-    if (cuts.length > 10) {
-      const n = document.createElement("div"); n.className = "note";
-      n.textContent = `+ ${cuts.length - 10} more in Technical details.`; evBox.appendChild(n);
+  }
+  if (possible.length) {
+    const det = document.createElement("details");
+    const sum = document.createElement("summary");
+    sum.textContent = `Possible cuts (${possible.length}) — check manually`;
+    det.appendChild(sum);
+    const holder = document.createElement("div");
+    holder.style.display = "flex"; holder.style.flexDirection = "column"; holder.style.gap = "6px";
+    det.appendChild(holder);
+    for (const c of possible) {
+      mkRow(holder, "potential",
+        `km ${(c.km / 1000).toFixed(1)} — Possible cut (${c.conf})`,
+        cutSub(c),
+        () => flyToCut(c));
     }
+    evBox.appendChild(det);
   }
   if (a.excursions.length) {
     const h = document.createElement("h2"); h.textContent = "Biggest off-course excursions"; evBox.appendChild(h);
     for (const e of a.excursions.slice(0, 5)) {
-      mkRow("offcourse",
+      mkRow(evBox, "offcourse",
         `km ${(e.km / 1000).toFixed(1)} — ${Math.round(e.dist)} m off course`,
         `${fmtT(e.t0)} · ${fmtDur(e.dur)} · max ${Math.round(e.maxDev)} m away`,
         () => {
@@ -920,19 +961,11 @@ function showStats(rider, a, cov, cuts) {
           if (pts[e.idx]) map.flyTo([pts[e.idx][0], pts[e.idx][1]], Math.max(map.getZoom(), 15));
         });
     }
+    if (a.excursions.length > 5) {
+      const n = document.createElement("div"); n.className = "note";
+      n.textContent = `+ ${a.excursions.length - 5} more excursions on the map (orange/red track).`; evBox.appendChild(n);
+    }
   }
-  const cutRows = cuts.map(c =>
-    `<tr><td colspan="2" style="border-bottom:none;padding:2px 0">
-      km ${(c.km / 1000).toFixed(1)}:
-      <span class="cut" style="color:${CONF_COLOR[c.conf]}">${Math.round(c.arc)} m skipped — ${c.conf}</span>
-      (saved ${Math.round(c.saved)} m, depth ${Math.round(c.depth)} m, road ${c.roadFrac}%, ${fmtDur(c.dur)})
-    </td></tr>`).join("");
-  const excRows = a.excursions.map(e =>
-    `<tr><td colspan="2" style="border-bottom:none;padding:2px 0">
-      ${fmtT(e.t0)} — km ${(e.km / 1000).toFixed(1)} on course:
-      <span class="off">${Math.round(e.dist)} m off</span>,
-      ${fmtDur(e.dur)}, max ${Math.round(e.maxDev)} m
-    </td></tr>`).join("");
   document.getElementById("stats").innerHTML = `
     <table>
       <tr><td>Rider distance</td><td>${(a.ridden / 1000).toFixed(2)} km</td></tr>
@@ -943,9 +976,7 @@ function showStats(rider, a, cov, cuts) {
       <tr><td>Off course (&ge;${Math.round(driftMax(TOL))} m)</td><td class="off">${Math.round(a.offDist)} m (${pct}%)</td></tr>
       <tr><td>Time off course</td><td class="off">${fmtDur(a.offTime)}</td></tr>
       <tr><td>Max deviation</td><td>${Math.round(a.maxDev)} m at ${fmtT(a.maxDevAt)}</td></tr>
-    </table>
-    ${cuts.length ? `<h2>Cut sections</h2><table>${cutRows}</table>` : ""}
-    ${a.excursions.length ? `<h2>Biggest off-course excursions</h2><table>${excRows}</table>` : ""}`;
+    </table>`;
 }
 
 function riderDot(rider) {
@@ -986,6 +1017,10 @@ function selectRider(rider) {
   document.querySelectorAll(".rider").forEach(el =>
     el.classList.toggle("active", el.dataset.name === riderKey(rider)));
   currentRider = rider;
+  const wrap = document.getElementById("ridersWrap");
+  if (wrap) wrap.classList.add("collapsed");
+  const tog = document.getElementById("riderToggle");
+  if (tog) { tog.hidden = false; tog.textContent = `${rider.name} (#${rider.bib}) — Change rider`; }
   document.getElementById("stravaFile").disabled = false;
   const up = uploaded.get(rider);
   if (up) setStatus(up.msg, up.warn);
@@ -1036,14 +1071,26 @@ function ensureEvent(name) {
   }
   return eventCache.get(name);
 }
-async function selectEvent(name) {
+async function selectEvent(name, opts) {
+  const hideStage = !opts || opts.hideStage !== false;
+  // re-picking the already-loaded event just returns to stage 2,
+  // keeping the selected rider and rendered track
+  if (hideStage && event && event.name === name) { hideStage1(); return; }
   const seq = ++loadSeq;   // ignore stale loads if the user switches mid-load
   const ev = await ensureEvent(name).catch(e => {
-    if (seq === loadSeq) setStatus(`Failed to load event ${name} (${e.message}). Reload the page to retry.`, true);
+    if (seq === loadSeq) {
+      const msg = `Failed to load event ${name} (${e.message}). Reload the page to retry.`;
+      setStatus(msg, true);
+      const errEl = document.getElementById("eventError");
+      if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+    }
     return null;
   });
   if (!ev || seq !== loadSeq) return;
   loadEvent(ev.data, ev.roads);
+  const errEl = document.getElementById("eventError");
+  if (errEl) errEl.hidden = true;
+  if (hideStage) hideStage1();
 }
 
 const SHOW_ALL_KEY = "verifier.showAllEvents";
@@ -1073,18 +1120,45 @@ function visibleEventNames() {
   return [...all];
 }
 function refreshEventOptions(selected) {
-  const evSel = document.getElementById("event");
+  const list = document.getElementById("eventList");
+  if (!list) return;
   const names = visibleEventNames();
-  evSel.replaceChildren();
+  list.replaceChildren();
   names.forEach(name => {
-    const o = document.createElement("option");
-    o.value = name; o.textContent = name; evSel.appendChild(o);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "evbtn" + (name === selected ? " current" : "");
+    b.dataset.event = name;
+    const label = document.createElement("span");
+    label.textContent = name;
+    const chev = document.createElement("span");
+    chev.className = "chev"; chev.textContent = "›";
+    b.append(label, chev);
+    b.onclick = () => selectEvent(name);
+    list.appendChild(b);
   });
-  if (selected && names.includes(selected)) evSel.value = selected;
+}
+function showStage1() {
+  const st = document.getElementById("eventStage");
+  if (st) st.hidden = false;
+}
+function hideStage1() {
+  const st = document.getElementById("eventStage");
+  if (st) st.hidden = true;
+  map.invalidateSize();
 }
 function init() {
-  const evSel = document.getElementById("event");
   const showAll = document.getElementById("showAll");
+  const backBtn = document.getElementById("backToEvents");
+  if (backBtn) backBtn.onclick = () => { refreshEventOptions(event ? event.name : null); showStage1(); };
+  const riderToggle = document.getElementById("riderToggle");
+  if (riderToggle) riderToggle.onclick = () => {
+    const wrap = document.getElementById("ridersWrap");
+    if (wrap) wrap.classList.remove("collapsed");
+    riderToggle.hidden = true;
+    const s = document.getElementById("riderSearch");
+    if (s) s.focus();
+  };
   const handle = document.getElementById("sheetHandle");
   if (handle) handle.onclick = () => {
     document.body.classList.toggle("sheet-collapsed");
@@ -1100,14 +1174,9 @@ function init() {
   showAll.checked = readShowAll();
   showAll.onchange = () => {
     writeShowAll(showAll.checked);
-    const selected = evSel.value;
-    refreshEventOptions(selected);
-    // hiding the currently selected event must also switch the view, or the
-    // dropdown and the map desync (and re-picking the option wouldn't fire)
-    if (!visibleEventNames().includes(selected)) selectEvent(visibleEventNames()[0]);
+    refreshEventOptions(event ? event.name : null);
   };
   refreshEventOptions();
-  evSel.onchange = () => selectEvent(evSel.value);
   const auto = document.getElementById("autoT"), tol = document.getElementById("tol");
   auto.onchange = () => {
     tol.disabled = auto.checked;
@@ -1119,7 +1188,9 @@ function init() {
     document.getElementById("tolVal").textContent = TOL + " m";
     redraw();
   };
-  selectEvent(visibleEventNames()[0]);
+  // preload the default event in the background; stage 1 stays up
+  // until the user explicitly picks an event
+  selectEvent(visibleEventNames()[0], { hideStage: false });
 }
 
 function loadEvent(e, roads) {
@@ -1143,6 +1214,12 @@ function loadEvent(e, roads) {
     });
   const searchEl = document.getElementById("riderSearch");
   if (searchEl) searchEl.value = "";
+  const wrap = document.getElementById("ridersWrap");
+  if (wrap) wrap.classList.remove("collapsed");
+  const tog = document.getElementById("riderToggle");
+  if (tog) { tog.hidden = true; tog.textContent = "Change rider"; }
+  const curEv = document.getElementById("currentEvent");
+  if (curEv) curEv.textContent = e.name;
   const verdictEl = document.getElementById("verdict");
   if (verdictEl) { verdictEl.className = "empty"; verdictEl.innerHTML = '<div class="vtitle">Select a rider to see the verdict.</div>'; }
   const evEl = document.getElementById("evidence");

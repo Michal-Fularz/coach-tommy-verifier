@@ -21,10 +21,11 @@ const CONFIG = readFileSync(join(root, 'data', 'app', 'event_config.js'), 'utf8'
 
 function stub() {
   const f = function () { return p; };
+  const store = {};
   const p = new Proxy(f, {
-    get: (t, k) => (k === 'then' ? undefined : p),
+    get: (t, k) => (k === 'then' ? undefined : (k in store ? store[k] : p)),
     apply: () => p,
-    set: () => true,
+    set: (t, k, v) => { store[k] = v; return true; },
     construct: () => p,
   });
   return p;
@@ -65,7 +66,12 @@ function makeSandbox(delays = {}) {
         });
         return el;
       },
-      getElementById: () => stub(),
+      // one stable stub per id, so property writes (e.g. stage hidden)
+      // are observable across getElementById calls
+      _byId: {},
+      getElementById(id) {
+        return this._byId[id] || (this._byId[id] = stub());
+      },
       querySelectorAll: () => stub(),
     },
     L: stub(),
@@ -98,6 +104,19 @@ test('manifest is loaded statically and default event auto-loads', async () => {
   await until(() => state(sb).event);
   assert.deepEqual([...sb.window.VERIFIER_EVENT_NAMES], NAMES);
   assert.equal(state(sb).event.name, NAMES[0]);
+});
+
+test('stage 1 stays visible after init preload; explicit pick hides it', async () => {
+  const sb = makeSandbox();
+  await until(() => state(sb).event);   // background preload settled
+  // the stub DOM returns a proxy for every element, so `hidden` reads
+  // back as the proxy itself until hideStage1() assigns a real boolean
+  const hiddenAfterInit = vm.runInContext('document.getElementById("eventStage").hidden', sb);
+  assert.notEqual(hiddenAfterInit, true, 'init preload must not hide stage 1');
+  await sb.selectEvent(NAMES[1]);        // explicit user pick
+  assert.equal(state(sb).event.name, NAMES[1]);
+  assert.equal(vm.runInContext('document.getElementById("eventStage").hidden', sb), true,
+    'explicit pick hides stage 1');
 });
 
 test('switching events loads the right bundle and re-switch hits the cache', async () => {
