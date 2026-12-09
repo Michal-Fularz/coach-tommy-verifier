@@ -185,16 +185,21 @@ test('event visibility: defaults shown by default, full list via config data', a
   // default event auto-loads even when it is first of the defaults
   await until(() => state(sb).event);
   assert.equal(state(sb).event.name, defaults[0]);
+  // Toggle assertions need defaults ⊊ manifest to be meaningful (today
+  // they are equal): extend the manifest with a fake hidden event so
+  // opt-in/opt-out produce distinct lists.
+  vm.runInContext("window.VERIFIER_EVENT_NAMES = [...window.VERIFIER_EVENT_NAMES, 'fake_hidden_event'];", sb);
+  const EXTENDED = [...NAMES, 'fake_hidden_event'];
   // opting in via localStorage reveals the full published list
   vm.runInContext("window.localStorage = { getItem: k => k === 'verifier.showAllEvents' ? '1' : null };", sb);
-  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], NAMES);
+  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], EXTENDED);
   // opting out collapses back to the defaults
   vm.runInContext("window.localStorage = { getItem: () => null };", sb);
   assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], defaults);
   // blocked storage: the toggle degrades to a functional session preference
   vm.runInContext("window.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };", sb);
   vm.runInContext('writeShowAll(true)', sb);
-  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], NAMES);
+  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], EXTENDED);
   vm.runInContext('writeShowAll(false)', sb);
   assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], defaults);
 });

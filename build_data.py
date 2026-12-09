@@ -30,8 +30,10 @@ DEFAULT_EVENTS = HERE / "data" / "events"
 DEFAULT_EVENT = "zimowy_szwung_2026_50"
 # Events kept out of the published manifest (data/app/events.js): their
 # bundles stay in the repo for local file:// use, but the online site
-# cannot list or load them. Rebuild locally with an explicit event dir
-# to use them offline. Keep in sync with the exclusion below.
+# cannot list or load them. To use one locally, pass its dir explicitly
+# AND --include-local (e.g. `python3 build_data.py --include-local
+# data/events/zimowy_szwung_2026_100`) — and do not commit the resulting
+# events.js. Without the flag they are excluded even when passed.
 LOCAL_ONLY_EVENTS = {"zimowy_szwung_2026_100", "zimowy_szwung_2026_150"}
 
 
@@ -140,7 +142,10 @@ def read_manifest(path):
 
 
 def main():
-    explicit = [Path(a) for a in sys.argv[1:]]
+    argv = sys.argv[1:]
+    include_local = "--include-local" in argv
+    explicit = [Path(a) for a in argv if a != "--include-local"]
+    excluded = set() if include_local else LOCAL_ONLY_EVENTS
     dirs = explicit or sorted(
         (d for d in DEFAULT_EVENTS.iterdir() if d.is_dir()),
         key=lambda d: (d.name != DEFAULT_EVENT, d.name),
@@ -149,7 +154,7 @@ def main():
     out_dir = HERE / "data" / "app"
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest = out_dir / "events.js"
-    names = [e["name"] for e in events if e["name"] not in LOCAL_ONLY_EVENTS]
+    names = [e["name"] for e in events if e["name"] not in excluded]
     if explicit:
         # partial regeneration: keep every other bundled event in the
         # manifest (default first, then previous order, new events appended),
@@ -158,12 +163,12 @@ def main():
         # data/app/event_config.js, not here)
         merged = []
         for n in [DEFAULT_EVENT, *read_manifest(manifest), *names]:
-            if n not in merged and n not in LOCAL_ONLY_EVENTS:
+            if n not in merged and n not in excluded:
                 merged.append(n)
         for d in sorted(DEFAULT_EVENTS.iterdir()):
             # manifest lists events with a committed bundle, so require the
             # bundle file — a course-only dir would break download_tiles.py
-            if d.is_dir() and d.name not in merged and d.name not in LOCAL_ONLY_EVENTS and (out_dir / f"{d.name}.js").exists():
+            if d.is_dir() and d.name not in merged and d.name not in excluded and (out_dir / f"{d.name}.js").exists():
                 merged.append(d.name)
         names = merged
     write_js(manifest, "VERIFIER_EVENT_NAMES", names)
