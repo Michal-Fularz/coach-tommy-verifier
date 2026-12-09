@@ -2,3 +2,9 @@ __pycache__/
 .DS_Store
 assets/originals/
 tiles/
+# Local investigation artifacts — never commit (videos, frames, reports)
+reports/
+*.mp4
+*.mov
+# Downloaded KMZ cache written by data/events/zimowy_szwung_2024_*/export_tracks.py
+data/events/zimowy_szwung_2024_*/_event_course.kml
