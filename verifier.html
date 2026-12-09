@@ -105,12 +105,12 @@
 <body>
 <div id="eventStage">
   <div class="inner">
-    <a class="back" href="index.html">&larr; Coach Tommy Random</a>
+    <a class="back" href="https://michal-fularz.github.io/coach-tommy/">&larr; Coach Tommy Random</a>
     <h1><img src="assets/icon.jpg" alt=""> Coach Tommy Verifier</h1>
-    <p style="margin:0 0 6px">Choose an event to verify rider tracks against its official course.</p>
+    <p style="margin:0 0 6px">Verify rider GPS tracks against the official race course: spot corner cuts, off-course excursions and GPS drift per rider. Everything runs in your browser — pick an event to start.</p>
     <div id="eventList"></div>
     <div id="eventError" class="note" style="color:var(--bad); font-weight:600" hidden></div>
-    <div class="ctl" style="margin-top:14px">
+    <div class="ctl" id="showAllWrap" style="margin-top:14px" hidden>
       <label><input type="checkbox" id="showAll"> Show all events</label>
       <div class="note" style="margin-top:2px">Hidden events still load — this only trims the list (saved per browser).</div>
     </div>
@@ -1143,6 +1143,13 @@ function visibleEventNames() {
 function refreshEventOptions(selected) {
   const list = document.getElementById("eventList");
   if (!list) return;
+  // hide the toggle when it would change nothing (defaults == full list)
+  const wrap = document.getElementById("showAllWrap");
+  if (wrap) {
+    const all = window.VERIFIER_EVENT_NAMES || [];
+    const defaults = (window.VERIFIER_EVENT_DEFAULTS || []).filter(n => all.includes(n));
+    wrap.hidden = !defaults.length || defaults.length >= all.length;
+  }
   const names = visibleEventNames();
   list.replaceChildren();
   names.forEach(name => {

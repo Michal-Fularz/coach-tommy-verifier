@@ -11,8 +11,9 @@ and detects **corner cuts** with a confidence classification.
 
 ## Usage
 
-No server or build step — just open `verifier.html` in a browser (or the
-landing page `index.html`). Course data and OSM roads are loaded
+No server or build step — just open `verifier.html` in a browser
+(`index.html` redirects there; the Coach Tommy hub lives at
+<https://michal-fularz.github.io/coach-tommy/>). Course data and OSM roads are loaded
 locally from the per-event bundles in `data/app/` (only the selected
 event is fetched); map tiles come from the separate
 [coach-tommy-tiles](https://github.com/Michal-Fularz/coach-tommy-tiles)
