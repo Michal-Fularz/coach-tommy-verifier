@@ -894,11 +894,13 @@ function drawPoints(rider, sm) {
   const toggle = document.getElementById("showPoints");
   if (!toggle || !toggle.checked) return;
   const pts = rider.points;
-  if (!(medianCadence(pts) > 2)) return;
+  const cad = medianCadence(pts);
+  if (!isFinite(cad) || cad <= 2) return;
   for (let i = 0; i < pts.length; i++) {
     L.circleMarker([pts[i][0], pts[i][1]], {
       radius: 3.5, color: "#fff", weight: 1.2,
       fillColor: colorFor(sm[i], TOL), fillOpacity: 1,
+      interactive: false,
     }).addTo(pointsLayer);
   }
 }
@@ -1208,7 +1210,9 @@ function init() {
     redraw();
   };
   const showPts = document.getElementById("showPoints");
-  if (showPts) showPts.onchange = () => redraw();
+  if (showPts) showPts.onchange = () => {
+    if (currentRider) drawPoints(currentRider, cache.get(currentRider).sm);
+  };
   // preload the default event in the background; stage 1 stays up
   // until the user explicitly picks an event
   selectEvent(visibleEventNames()[0], { hideStage: false });
