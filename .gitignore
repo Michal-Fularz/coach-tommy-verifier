@@ -3,7 +3,10 @@ __pycache__/
 assets/originals/
 tiles/
 # Local investigation artifacts — never commit (videos, frames, reports)
-reports/
+reports/*
+# Published report subpages (tracked despite reports/* ignore above)
+!reports/jeziory-wielkie/
+!reports/jeziory-wielkie/**
 *.mp4
 *.mov
 # Downloaded KMZ cache written by data/events/zimowy_szwung_2024_*/export_tracks.py

@@ -1,5 +1,7 @@
 # Todo
 
+Deferred — future options, not needed:
+
 - [ ] Consider moving tiles from the `coach-tommy-tiles` repo to GitHub
   Release assets (option B): a deploy workflow downloads the tiles zip from
   a Release and assembles the site. Removes tiles from git entirely
