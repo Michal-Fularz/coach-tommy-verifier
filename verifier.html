@@ -876,13 +876,17 @@ async function selectEvent(name) {
 }
 
 const SHOW_ALL_KEY = "verifier.showAllEvents";
-// localStorage can be undefined (test sandbox) or throw (strict browser
-// storage-blocking policies) — degrade to a session-only preference.
+let showAllFallback = false;   // session-only preference when localStorage is blocked
+// localStorage can be unavailable (test sandbox) or throw (strict browser
+// storage-blocking policies) — degrade to the in-session fallback.
 function readShowAll() {
-  try { return window.localStorage && window.localStorage.getItem(SHOW_ALL_KEY) === "1"; }
-  catch (e) { return false; }
+  try {
+    if (window.localStorage) return window.localStorage.getItem(SHOW_ALL_KEY) === "1";
+  } catch (e) { /* blocked: fall through to the session preference */ }
+  return showAllFallback;
 }
 function writeShowAll(on) {
+  showAllFallback = on;
   try { if (window.localStorage) window.localStorage.setItem(SHOW_ALL_KEY, on ? "1" : "0"); }
   catch (e) { /* session-only */ }
 }

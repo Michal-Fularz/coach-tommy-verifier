@@ -171,4 +171,10 @@ test('event visibility: defaults shown by default, full list via config data', a
   // opting out collapses back to the defaults
   vm.runInContext("window.localStorage = { getItem: () => null };", sb);
   assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], defaults);
+  // blocked storage: the toggle degrades to a functional session preference
+  vm.runInContext("window.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };", sb);
+  vm.runInContext('writeShowAll(true)', sb);
+  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], NAMES);
+  vm.runInContext('writeShowAll(false)', sb);
+  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], defaults);
 });
