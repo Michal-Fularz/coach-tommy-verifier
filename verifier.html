@@ -141,6 +141,7 @@
       <label><input type="checkbox" id="autoT" checked> Adaptive (auto per rider)</label>
       <input type="range" id="tol" min="5" max="60" step="1" value="20" disabled>
       <div>Off-course threshold: <span id="tolVal">auto</span></div>
+      <label><input type="checkbox" id="showPoints" checked> GPS points (dots = true fixes; hidden for 1 s uploads)</label>
     </div>
     <h2>Strava file (1 s GPS)</h2>
     <div class="ctl">
@@ -246,6 +247,7 @@ L.tileLayer(window.VERIFIER_TILE_URL || "https://michal-fularz.github.io/coach-t
 const courseLayer = L.layerGroup().addTo(map);
 const cutsLayer = L.layerGroup().addTo(map);
 const riderLayer = L.layerGroup().addTo(map);
+const pointsLayer = L.layerGroup().addTo(map);
 
 const CUT_MIN_ARC = 50;      // m — shorter uncovered runs are GPS noise
 const CUT_MIN_PATH = 15;     // m — bracketing fixes must differ (GPS resolution)
@@ -881,6 +883,26 @@ function drawTrack(rider, sm) {
   flush(pts.length - 1);
 }
 
+// True GPS fixes as dots, colored by deviation like the track line.
+// Shown only for sparse tracks (median cadence > 2 s, i.e. platform
+// ~30 s data): a 1 s upload has 10k+ fixes and dots would blob into
+// a solid line. The line between fixes is interpolation — the dots
+// are the actual evidence (chords straight-lining curves vs. fixes
+// following a road).
+function drawPoints(rider, sm) {
+  pointsLayer.clearLayers();
+  const toggle = document.getElementById("showPoints");
+  if (!toggle || !toggle.checked) return;
+  const pts = rider.points;
+  if (!(medianCadence(pts) > 2)) return;
+  for (let i = 0; i < pts.length; i++) {
+    L.circleMarker([pts[i][0], pts[i][1]], {
+      radius: 3.5, color: "#fff", weight: 1.2,
+      fillColor: colorFor(sm[i], TOL), fillOpacity: 1,
+    }).addTo(pointsLayer);
+  }
+}
+
 function verdictFor(a, cov, cuts) {
   const confirmed = cuts.filter(c => c.conf === "confirmed");
   const potential = cuts.filter(c => c.conf !== "confirmed");
@@ -1004,6 +1026,7 @@ function redraw() {
     document.getElementById("tolVal").textContent = TOL + " m (auto)";
   }
   drawTrack(currentRider, entry.sm);
+  drawPoints(currentRider, entry.sm);
   drawCuts(entry.cov.cuts);
   showStats(currentRider, analyze(currentRider, entry.sm, TOL), entry.cov, entry.cov.cuts);
   refreshRiderDots();
@@ -1184,6 +1207,8 @@ function init() {
     document.getElementById("tolVal").textContent = TOL + " m";
     redraw();
   };
+  const showPts = document.getElementById("showPoints");
+  if (showPts) showPts.onchange = () => redraw();
   // preload the default event in the background; stage 1 stays up
   // until the user explicitly picks an event
   selectEvent(visibleEventNames()[0], { hideStage: false });
@@ -1224,7 +1249,7 @@ function loadEvent(e, roads) {
   document.getElementById("stravaFile").disabled = true;
   document.getElementById("stravaFile").value = "";
   setStatus("Select a rider first.");
-  riderLayer.clearLayers(); cutsLayer.clearLayers(); cutLayers.clear();
+  riderLayer.clearLayers(); cutsLayer.clearLayers(); cutLayers.clear(); pointsLayer.clearLayers();
 }
 
 init();
