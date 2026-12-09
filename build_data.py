@@ -28,6 +28,11 @@ DEFAULT_EVENTS = HERE / "data" / "events"
 # bundled first, so the verifier's dropdown starts with it and loads it by
 # default (the app loads the chooser's default, VERIFIER_EVENT_DEFAULTS[0])
 DEFAULT_EVENT = "zimowy_szwung_2026_50"
+# Events kept out of the published manifest (data/app/events.js): their
+# bundles stay in the repo for local file:// use, but the online site
+# cannot list or load them. Rebuild locally with an explicit event dir
+# to use them offline. Keep in sync with the exclusion below.
+LOCAL_ONLY_EVENTS = {"zimowy_szwung_2026_100", "zimowy_szwung_2026_150"}
 
 
 def parse_gpx(path):
@@ -144,7 +149,7 @@ def main():
     out_dir = HERE / "data" / "app"
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest = out_dir / "events.js"
-    names = [e["name"] for e in events]
+    names = [e["name"] for e in events if e["name"] not in LOCAL_ONLY_EVENTS]
     if explicit:
         # partial regeneration: keep every other bundled event in the
         # manifest (default first, then previous order, new events appended),
@@ -153,12 +158,12 @@ def main():
         # data/app/event_config.js, not here)
         merged = []
         for n in [DEFAULT_EVENT, *read_manifest(manifest), *names]:
-            if n not in merged:
+            if n not in merged and n not in LOCAL_ONLY_EVENTS:
                 merged.append(n)
         for d in sorted(DEFAULT_EVENTS.iterdir()):
             # manifest lists events with a committed bundle, so require the
             # bundle file — a course-only dir would break download_tiles.py
-            if d.is_dir() and d.name not in merged and (out_dir / f"{d.name}.js").exists():
+            if d.is_dir() and d.name not in merged and d.name not in LOCAL_ONLY_EVENTS and (out_dir / f"{d.name}.js").exists():
                 merged.append(d.name)
         names = merged
     write_js(manifest, "VERIFIER_EVENT_NAMES", names)
