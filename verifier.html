@@ -903,7 +903,6 @@ function verdictFor(a, cov, cuts) {
 
 function showStats(rider, a, cov, cuts) {
   const pct = a.ridden ? (100 * a.offDist / a.ridden).toFixed(1) : "0";
-  const covPct = (100 * cov.coveredArc / a.courseLen).toFixed(1);
   const v = verdictFor(a, cov, cuts);
   const verdictEl = document.getElementById("verdict");
   verdictEl.className = v.level;
@@ -968,14 +967,11 @@ function showStats(rider, a, cov, cuts) {
   }
   document.getElementById("stats").innerHTML = `
     <table>
-      <tr><td>Rider distance</td><td>${(a.ridden / 1000).toFixed(2)} km</td></tr>
-      <tr><td>Official course</td><td>${(a.courseLen / 1000).toFixed(2)} km</td></tr>
-      <tr><td>Course coverage</td><td>${covPct}%</td></tr>
-      <tr><td>Sections cut</td><td class="cut">${cuts.length} (${Math.round(cuts.reduce((s, c) => s + c.arc, 0))} m skipped)</td></tr>
-      <tr><td>Drift (within tolerance)</td><td style="color:#1b5e20">${Math.round(a.driftDist)} m</td></tr>
-      <tr><td>Off course (&ge;${Math.round(driftMax(TOL))} m)</td><td class="off">${Math.round(a.offDist)} m (${pct}%)</td></tr>
-      <tr><td>Time off course</td><td class="off">${fmtDur(a.offTime)}</td></tr>
-      <tr><td>Max deviation</td><td>${Math.round(a.maxDev)} m at ${fmtT(a.maxDevAt)}</td></tr>
+      <tr title="Course sections the rider skipped (see evidence above). Count and total skipped metres."><td>Sections cut</td><td class="cut">${cuts.length} (${Math.round(cuts.reduce((s, c) => s + c.arc, 0))} m skipped)</td></tr>
+      <tr title="Distance ridden between the off-course threshold and the drift limit (max(50 m, 1.5× threshold)). GPS wobble and wide racing lines — explicitly NOT counted as off course."><td>Drift (within tolerance)</td><td style="color:#1b5e20">${Math.round(a.driftDist)} m</td></tr>
+      <tr title="Distance ridden farther than the drift limit from the course, and its share of total ridden distance. The main off-course measure."><td>Off course (&ge;${Math.round(driftMax(TOL))} m)</td><td class="off">${Math.round(a.offDist)} m (${pct}%)</td></tr>
+      <tr title="Time spent beyond the drift limit while moving (implied speed above 0.5 m/s). Standing around before the start or after the finish is excluded."><td>Time off course</td><td class="off">${fmtDur(a.offTime)}</td></tr>
+      <tr title="Largest single smoothed deviation from the course and when it occurred. One noisy GPS point can dominate this — prefer the excursion list above."><td>Max deviation</td><td>${Math.round(a.maxDev)} m at ${fmtT(a.maxDevAt)}</td></tr>
     </table>`;
 }
 
