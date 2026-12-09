@@ -1,5 +1,9 @@
 # Todo
 
+- [ ] Remove the shared Coach Tommy landing page from `index.html` now that
+  the hub lives at <https://michal-fularz.github.io/coach-tommy/> (replace
+  with a direct entry to `verifier.html` or redirect to `coach-tommy`).
+  Brand assets are already taken care of in `coach-tommy`.
 - [ ] Consider moving tiles from the `coach-tommy-tiles` repo to GitHub
   Release assets (option B): a deploy workflow downloads the tiles zip from
   a Release and assembles the site. Removes tiles from git entirely

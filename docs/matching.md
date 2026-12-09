@@ -1,13 +1,56 @@
 # How matching works
 
-This document describes every computation the verifier performs and each
-assumption behind it. All numbers come from `verifier.html`; change them
-there if you change them here.
+This document explains how the verifier analyzes a rider's GPS track and detects
+corner cuts — first in plain language (**Overview**), then with every formula,
+threshold, and edge case (**Technical details**).
+
+All numbers in the technical section come directly from `verifier.html`;
+change them there if you change them here.
+
+---
+
+## Overview
+
+When checking whether a rider rode the whole course or cut a corner, simple
+"snap every GPS point to the nearest route point" logic breaks down quickly:
+GPX noise, crossing loops, and 30-second live-tracker gaps make riders jump
+backwards or cut curves on paper even when they stayed on the road.
+
+The verifier avoids that in four plain-English steps:
+
+1. **Match the whole ride in sequence, not point by point.** Inspired by the
+   classic **Newson & Krumm (2009)** map-matching paper, the verifier balances
+   *how close* each GPS fix is to the route against *whether progress along the
+   course makes sense* over time. That keeps the match moving steadily forward
+   and makes a shortcut show up as a clean jump between two points.
+2. **Adapt to each rider's GPS quality.** Tree cover and devices vary, so the
+   verifier automatically finds a per-rider "normal wobble vs. off-course"
+   cutoff instead of forcing one strict meter limit on everyone. Small GPS
+   drift stays green and isn't counted as riding off-course.
+3. **Check which parts of the route the rider actually passed near.** Instead
+   of trusting matched progress alone, it traces the rider's actual path
+   between GPS points and marks route segments covered only if the rider came
+   within 30 m. Any skipped stretch where the rider saved significant distance
+   is flagged as a candidate cut.
+4. **Tell real shortcuts apart from GPS shortcuts.** A ~30 s tracker straight-lines
+   curves, drawing a chord straight across trees or fields. To distinguish a
+   real shortcut from a sparse-GPS artifact, the verifier checks the middle of
+   the bypass against OpenStreetMap roads and checks how frequently fixes were
+   recorded:
+   - **Confirmed (dark red):** follows a real road *and* has dense GPS fixes.
+   - **Potential (light orange):** either follows a road with sparse ~30 s
+     fixes (*probable*), crosses terrain with no road (*artifact*), or sits
+     in between (*uncertain*) — always check these manually, or upload a 1 s
+     Strava GPX/TCX in the sidebar for a definitive answer.
+
+---
+
+## Technical details
 
 The pipeline per rider: **GPX points → HMM map matching → deviation series →
 smoothing → adaptive threshold → coverage → cut detection → confidence**.
 
-## Inputs
+### Inputs
 
 - `data/app/<event>.js` — the official course polyline (and waypoints)
   plus every rider's track: `[lat, lng, ele, unix_time, speed_kmh]` per fix.
@@ -19,12 +62,24 @@ Distances use the haversine formula; point-to-segment distance uses a planar
 equirectangular approximation scaled by `cos(latitude)` at the segment's
 midpoint — accurate at the local scale of a race course.
 
-## 1. Map matching (HMM / Viterbi)
+### 1. Map matching (HMM / Viterbi)
 
 Each rider fix is matched to a position on the course polyline. A greedy
 nearest-point projection fails at corners: once a rider cuts a corner, every
 subsequent fix snaps back along the skipped arc, cascading errors. Instead
-the verifier runs an HMM (Newson & Krumm style):
+the verifier runs a Viterbi Hidden Markov Model adapted from:
+
+> Paul Newson & John Krumm, **"Hidden Markov Map Matching Through Noise and
+> Sparseness"**, *ACM SIGSPATIAL GIS 2009*
+> ([DOI: 10.1145/1653771.1653818](https://doi.org/10.1145/1653771.1653818) ·
+> [Microsoft Research](https://www.microsoft.com/en-us/research/publication/hidden-markov-map-matching-through-noise-and-sparseness/))
+
+**How it adapts the paper:** Newson & Krumm match noisy, sparse GPS traces onto
+a full **2D road network** by comparing shortest-path driving distance against
+straight-line Euclidean distance between consecutive fixes. Here, the target
+network collapses to a **1D official course polyline**, so transition costs
+penalize implausible arc-length progress `Δs` relative to elapsed time `Δt`
+and backward jumps rather than computing shortest paths across a road graph:
 
 - **States** for each fix are projections onto course segments within a
   spatial grid (cell ≈ 550 m, 3×3 neighborhood), limited to candidates
@@ -45,7 +100,7 @@ the verifier runs an HMM (Newson & Krumm style):
 Viterbi backtracking yields, per fix, the arc position `s` on the course and
 the deviation `d` from it.
 
-## 2. Deviation series and threshold
+### 2. Deviation series and threshold
 
 The raw deviation series is smoothed with a **rolling median, window 5**, to
 remove GPS speckle.
@@ -68,7 +123,7 @@ The threshold drives everything downstream:
   only segments where implied speed exceeds 0.5 m/s, which excludes
   standing around before the start or after the finish.
 
-## 3. Coverage
+### 3. Coverage
 
 A course segment counts as covered when the rider's **actual path** passes
 within **30 m** (`COVER_TOL`) of it — not when the matched position spans
@@ -78,7 +133,7 @@ spanning matched progress alone would mark corner cuts as covered, because a
 cut chord's projections bracket the skipped arc. Coverage sums into the
 "Course coverage" percentage (covered arc length / course length).
 
-## 4. Cut detection
+### 4. Cut detection
 
 Uncovered runs of consecutive course segments are candidate cuts. A run
 becomes a reported cut when all of the following hold:
@@ -101,7 +156,7 @@ skipped arc, the minimum distance to the bypass path, maximized over arc
 points. Depth separates real shortcuts from tight racing lines that graze
 the same terrain.
 
-## 5. Confidence classification
+### 5. Confidence classification
 
 Two signals decide whether a cut is a real shortcut or an artifact:
 
@@ -132,7 +187,7 @@ Combining the two:
 `confirmed` renders dark red; `probable`, `uncertain` and `artifact` render
 as light orange "potential — check manually" (artifact at lower opacity).
 
-## 6. Uploaded 1 s tracks
+### 6. Uploaded 1 s tracks
 
 The sidebar accepts a GPX/TCX export (e.g. from Strava) for the selected
 rider. Parsing happens in the browser; the file never leaves the machine.
@@ -192,7 +247,7 @@ truth (with one caveat on small cuts):
   corner cuts (<~100 m arc) may need the platform track or manual
   inspection, while larger cuts are reported with honest numbers.
 
-## Known limitations
+### Known limitations
 
 - Classification depends on the OSM road snapshot in the event's
   `data/app/<event>.roads.js`; a new

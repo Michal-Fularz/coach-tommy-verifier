@@ -1,16 +1,47 @@
 # Tech stack & data pipeline
 
-## Architecture
+This document explains how the site is built and hosted — first at a high level
+(**Overview**), then with every file, script, and hosting detail (**Technical
+details**).
 
-The app is a **single static page** — no server, no build step, no
-framework. It runs from `file://` or GitHub Pages; the app itself works
-offline, map tiles come from a separate Pages site (see Hosting):
+---
+
+## Overview
+
+The verifier is a plain static website (HTML, CSS, and vanilla JavaScript) with
+no backend server, no database, and no frontend build step:
+
+- **Everything runs in your browser.** Opening `index.html` or `verifier.html`
+  loads the page directly — all route matching, cut detection, and optional
+  1 s GPX/TCX uploads happen locally on your device.
+- **Event data is pre-packaged once per race.** A few small Python scripts
+  (using only the Python standard library) turn raw GPX/FIT race files and
+  nearby OpenStreetMap roads into static `.js` bundles committed to this repo.
+- **Map tiles live in a separate repo.** Because OSM map images take ~41–50 MB
+  per event, they are hosted on a sister GitHub Pages repo
+  ([coach-tommy-tiles](https://github.com/Michal-Fularz/coach-tommy-tiles)) so
+  this repository stays lightweight. That means the map view normally fetches
+  tiles over the internet, though you can point it at a local `tiles/` folder
+  for offline use.
+- **Push to deploy.** GitHub Pages serves the repository root directly from
+  `main`, so updating a race or the UI is just a normal commit and push.
+
+---
+
+## Technical details
+
+### Architecture
+
+The app is a **single static page** — no server, no build step, no framework.
+It runs from `file://` or GitHub Pages; course matching and data bundles work
+locally without a backend, while map tiles come from a separate Pages site (see
+[Hosting](#hosting)):
 
 - `verifier.html` — the entire application: UI, matching algorithm (HMM /
   Viterbi), cut detection and rendering, in vanilla JavaScript.
 - `index.html` — the Coach Tommy Random landing page linking the tools.
-- `vendor/leaflet/` — vendored Leaflet (CSS + JS + images); no CDN, so the
-  app works without internet.
+- `vendor/leaflet/` — vendored Leaflet (CSS + JS + images); no external CDN, so
+  the app has no third-party JS dependencies.
 - map tiles — OSM raster tiles (zooms 10–16) covering each event area,
   ~41 MB per event. They live in the separate
   [coach-tommy-tiles](https://github.com/Michal-Fularz/coach-tommy-tiles)
@@ -25,7 +56,7 @@ offline, map tiles come from a separate Pages site (see Hosting):
 - `data/app/<event>.js` — per-event bundle of course + rider tracks.
 - `data/app/<event>.roads.js` — per-event OSM road polylines.
 
-## Data pipeline (Python 3, standard library only)
+### Data pipeline (Python 3, standard library only)
 
 ```
 data/events/<event>/*.gpx|*.fit   raw tracks (export_tracks.py downloads
@@ -55,7 +86,7 @@ Scripts:
 All three pipeline scripts are idempotent and can be re-run; road and tile
 downloads are rate-limited with sleeps.
 
-## Manual downloads
+### Manual downloads
 
 These steps are **manual and run once per event** — they are not automated
 and there is no CI for them:
@@ -64,8 +95,8 @@ and there is no CI for them:
   platform (sledzkropki.pl) and is inherently event-specific.
 - `download_roads.py` fetches from Overpass and `download_tiles.py` from
   OSM tile servers; results are committed (`data/app/*.roads.js` here, tiles in the
-  tiles repo) so the hosted site stays fully offline and GitHub Pages
-  needs no build.
+  tiles repo) so GitHub Pages needs no build and the verifier has no runtime
+  dependency on Overpass or live OSM servers.
 
 Tiles are hosted outside this repo in
 [coach-tommy-tiles](https://github.com/Michal-Fularz/coach-tommy-tiles),
@@ -77,16 +108,16 @@ follows redirects and is exempt from CORS; the bundles load via
 `<script src>` and would need a same-origin host or a different mechanism).
 Google Drive and similar hosts do not work either way.
 
-## Hosting
+### Hosting
 
 GitHub Pages serves the repository root at
-<https://michal-fularz.github.io/coach-tommy-verifier/>. Because the per-event bundles are committed, a deploy needs no build — push and the site
-is live. Map tiles are served from
-<https://michal-fularz.github.io/coach-tommy-tiles/> (deployed by an
-Actions workflow in that repo; the Pages CDN can lag a few minutes after
-a tiles push).
+<https://michal-fularz.github.io/coach-tommy-verifier/>. Because the per-event
+bundles are committed, a deploy needs no build — push and the site is live. Map
+tiles are served from <https://michal-fularz.github.io/coach-tommy-tiles/>
+(deployed by an Actions workflow in that repo; the Pages CDN can lag a few
+minutes after a tiles push).
 
-## Adding an event
+### Adding an event
 
 1. `python3 data/events/<event>/export_tracks.py` (or copy track files in,
    named `<bib>_<Name>.gpx`/`.fit` plus a `course*.gpx`/`course*.fit`)
