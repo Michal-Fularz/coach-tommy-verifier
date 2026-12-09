@@ -17,6 +17,7 @@ const m = html.match(/<script>\n("use strict";[\s\S]*)<\/script>/);
 if (!m) { console.error('cannot locate main inline script in verifier.html'); process.exit(1); }
 const APP_CODE = m[1];
 const MANIFEST = readFileSync(join(root, 'data', 'app', 'events.js'), 'utf8');
+const CONFIG = readFileSync(join(root, 'data', 'app', 'event_config.js'), 'utf8');
 
 function stub() {
   const f = function () { return p; };
@@ -72,6 +73,7 @@ function makeSandbox(delays = {}) {
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(MANIFEST, sandbox);   // the static manifest <script> tag
+  vm.runInContext(CONFIG, sandbox);     // the static visibility-config <script> tag
   vm.runInContext(APP_CODE, sandbox);   // runs init() -> selectEvent(names[0])
   return sandbox;
 }
@@ -88,7 +90,7 @@ async function until(fn, ms = 5000) {
 // the app keeps its rendered state in script-scoped globals (same vm lexical
 // scope), not on window — read them from the context
 const state = sb => vm.runInContext('({ event, roadGrid })', sb);
-const NAMES = ['zimowy_szwung_2026_50', 'grasuj_4_2026', 'zimowy_szwung_2024_150', 'zimowy_szwung_2024_100', 'zimowy_szwung_2024_50', 'zimowy_szwung_2025_50', 'zimowy_szwung_2025_100'];
+const NAMES = ['zimowy_szwung_2026_50', 'grasuj_4_2026', 'zimowy_szwung_2024_150', 'zimowy_szwung_2024_100', 'zimowy_szwung_2024_50', 'zimowy_szwung_2025_50', 'zimowy_szwung_2025_100', 'zimowy_szwung_2026_100', 'zimowy_szwung_2026_150'];
 const roadsOf = (sb, name) => sb.injected[`data/app/${name}.roads.js`]?.roads ?? [];
 
 test('manifest is loaded statically and default event auto-loads', async () => {
@@ -142,4 +144,37 @@ test('missing event bundle keeps the current view and is retryable', async () =>
   await sb.selectEvent('nonexistent_event');
   assert.equal(state(sb).event.name, NAMES[0]);   // previous event still rendered
   assert.ok(!sb.window.VERIFIER_EVENT_NAMES.includes('nonexistent_event'));
+});
+
+test('event visibility: defaults shown by default, full list via config data', async () => {
+  const sb = makeSandbox();
+  // events.js is the complete data layer: every bundled event
+  assert.deepEqual([...sb.window.VERIFIER_EVENT_NAMES], NAMES);
+  // event_config.js picks the default-visible subset, all valid names
+  const defaults = [...sb.window.VERIFIER_EVENT_DEFAULTS];
+  assert.ok(defaults.length > 0 && defaults.length < NAMES.length, 'defaults are a strict subset');
+  for (const n of defaults) assert.ok(NAMES.includes(n), `default ${n} exists in the manifest`);
+  // without a localStorage opt-in the chooser offers only the defaults
+  // (spread: the vm realm's Array prototype differs from the host's)
+  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], defaults);
+  // default event auto-loads even when it is first of the defaults
+  await until(() => state(sb).event);
+  assert.equal(state(sb).event.name, defaults[0]);
+  // hidden events are still part of the data layer and loadable by name
+  const hidden = NAMES.filter(n => !defaults.includes(n));
+  assert.ok(hidden.length > 0);
+  await sb.selectEvent(hidden[0]);
+  assert.equal(state(sb).event.name, hidden[0]);
+  // opting in via localStorage reveals the full data layer
+  vm.runInContext("window.localStorage = { getItem: k => k === 'verifier.showAllEvents' ? '1' : null };", sb);
+  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], NAMES);
+  // opting out collapses back to the defaults
+  vm.runInContext("window.localStorage = { getItem: () => null };", sb);
+  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], defaults);
+  // blocked storage: the toggle degrades to a functional session preference
+  vm.runInContext("window.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };", sb);
+  vm.runInContext('writeShowAll(true)', sb);
+  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], NAMES);
+  vm.runInContext('writeShowAll(false)', sb);
+  assert.deepEqual([...vm.runInContext('visibleEventNames()', sb)], defaults);
 });

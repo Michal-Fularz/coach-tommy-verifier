@@ -18,7 +18,10 @@ offline, map tiles come from a separate Pages site (see Hosting):
   copy (untracked) is kept in `tiles/` for offline use; override the tile
   URL with `window.VERIFIER_TILE_URL` to point at it.
 - `data/app/events.js` — tiny manifest of event names; the app loads it
-  statically and lazy-loads the selected event only.
+  statically and lazy-loads the selected event only. It lists *every* event
+  with a committed bundle (the data layer); which ones the chooser shows by
+  default is `data/app/event_config.js`'s call (the rest stay reachable via
+  the "Show all events" toggle).
 - `data/app/<event>.js` — per-event bundle of course + rider tracks.
 - `data/app/<event>.roads.js` — per-event OSM road polylines.
 
@@ -89,6 +92,7 @@ a tiles push).
    named `<bib>_<Name>.gpx`/`.fit` plus a `course*.gpx`/`course*.fit`)
 2. `python3 build_data.py`
 3. `python3 download_roads.py data/events/<event>`
-4. `python3 download_tiles.py`, then sync the tiles to the tiles repo in
-   lockstep: `rsync -a --delete tiles/ ../coach-tommy-tiles/tiles/` and
-   push it there (see its README).
+4. `python3 download_tiles.py`, then sync the new tiles to the tiles repo
+   add-only (`rsync -a tiles/ ../coach-tommy-tiles/tiles/`) on a feature
+   branch + PR there (see its README). Tile deletion is a deliberate
+   cleanup in its own PR, never part of an event PR.
