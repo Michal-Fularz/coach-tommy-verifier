@@ -11,9 +11,10 @@ details**).
 The verifier is a plain static website (HTML, CSS, and vanilla JavaScript) with
 no backend server, no database, and no frontend build step:
 
-- **Everything runs in your browser.** Opening `index.html` or `verifier.html`
-  loads the page directly — all route matching, cut detection, and optional
-  1 s GPX/TCX uploads happen locally on your device.
+- **Everything runs in your browser.** Opening `verifier.html` loads the
+  page directly (`index.html` is a redirect stub to it) — all route
+  matching, cut detection, and optional 1 s GPX/TCX uploads happen
+  locally on your device.
 - **Event data is pre-packaged once per race.** A few small Python scripts
   (using only the Python standard library) turn raw GPX/FIT race files and
   nearby OpenStreetMap roads into static `.js` bundles committed to this repo.
@@ -39,7 +40,8 @@ locally without a backend, while map tiles come from a separate Pages site (see
 
 - `verifier.html` — the entire application: UI, matching algorithm (HMM /
   Viterbi), cut detection and rendering, in vanilla JavaScript.
-- `index.html` — the Coach Tommy Random landing page linking the tools.
+- `index.html` — redirect stub to `verifier.html` (the Coach Tommy hub
+  lives in the separate `coach-tommy` repo and links here).
 - `vendor/leaflet/` — vendored Leaflet (CSS + JS + images); no external CDN, so
   the app has no third-party JS dependencies.
 - map tiles — OSM raster tiles (zooms 10–16) covering each event area,
