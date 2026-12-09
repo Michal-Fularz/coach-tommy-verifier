@@ -39,7 +39,7 @@
   tr[data-rider]{cursor:pointer}
   tr[data-rider]:hover td{background:#eef4fa}
   tr.cut[data-rider]:hover td{background:#fbe9e7}
-  .bar{background:#e8eef4;border-radius:6px;height:14px;min-width:120px}
+  .bar{display:inline-block;vertical-align:middle;background:#e8eef4;border-radius:6px;height:14px;min-width:90px;width:90px;margin-left:8px}
   .bar span{display:block;height:14px;border-radius:6px;background:var(--blue)}
   tr.cut .bar span{background:var(--red)}
   .gate-badge{display:inline-block;background:var(--ink);color:#fff;border-radius:6px;padding:1px 8px;font-weight:700}
@@ -55,18 +55,18 @@
 <div class="wrap">
 
 <h1>Jeziory Wielkie — czy zawodnicy #58 i #61 przejechali oficjalną pętlę?</h1>
-<p class="sub">Zimowy Szwung 2026, dystans 50 km. Analiza zapisów GPS na odcinku Jeziory Wielkie (ok. 52,4–52,8 km trasy).</p>
+<p class="sub">Zimowy Szwung 2026, dystans 50 km. Analiza zapisów GPS na odcinku Jeziory Wielkie (5 grudnia 2026, ok. 52,3–52,7 km trasy).</p>
 
 <div class="verdict">
   <strong class="big">Nie przejechali. Pojechali prosto, omijając oficjalną pętlę.</strong>
-  <p>Obaj zawodnicy (#58 i #61) minęli bramkę A i bramkę B w czasie ok. 23–24 sekund. Oficjalna pętla między tymi bramkami ma 361 m. Każdy z pozostałych dziesięciu zawodników potrzebował na nią 43–60 sekund. Poniżej wyjaśnienie, dlaczego nie jest to błąd GPS.</p>
+  <p>Obaj zawodnicy (#58 i #61) minęli bramkę A i bramkę B w czasie ok. 23–24 sekund — tyle samo pokazują trackery organizatora i ich prywatne urządzenia. Oficjalna pętla między tymi bramkami ma 377 m. Każdy z pozostałych dziesięciu zawodników potrzebował na nią 43–60 sekund. Poniżej wyjaśnienie, dlaczego nie jest to błąd GPS.</p>
 </div>
 
 <div class="stats">
-  <div class="stat"><div class="n">361 m</div><div class="l">długość oficjalnej pętli<br>między bramkami A i B</div></div>
+  <div class="stat"><div class="n">377 m</div><div class="l">długość oficjalnej pętli<br>między bramkami A i B</div></div>
   <div class="stat"><div class="n">23–24 s</div><div class="l">czas #58 i #61<br>między bramkami A i B</div></div>
   <div class="stat"><div class="n">43–60 s</div><div class="l">czas pozostałych<br>10 zawodników</div></div>
-  <div class="stat"><div class="n">co najmniej<br>ok. 54 km/h</div><div class="l">średnia prędkość potrzebna,<br>by przejechać pętlę w 24 s</div></div>
+  <div class="stat"><div class="n">ok. 57 km/h</div><div class="l">średnia prędkość potrzebna,<br>by przejechać pętlę w 24 s</div></div>
 </div>
 
 <h2>1. Mapa — wybierz zawodników</h2>
@@ -79,38 +79,37 @@
 </div>
 <div class="chips" id="chips"></div>
 <div id="map"></div>
-<p class="legend"><b>Jak czytać mapę:</b> niebieska linia = oficjalna pętla (361 m). Linie zawodników = ich rzeczywiste przejazdy. Bramki <b>A</b> (start pomiaru) i <b>B</b> (koniec pomiaru) przecinają obie drogi — pętlę i drogę, którą pojechali zawodnicy #58 i #61. Kropki co 1 s widać tylko u zawodników, którzy udostępnili taki zapis; rzadsze kropki u pozostałych to zapis trackera co 5 s, a nie gorsza jakość danych.</p>
+<p class="legend"><b>Jak czytać mapę:</b> niebieska linia = oficjalna pętla (377 m). Linie zawodników = ich rzeczywiste przejazdy. Bramki <b>A</b> (start pomiaru) i <b>B</b> (koniec pomiaru) przecinają obie drogi — pętlę i drogę, którą pojechali zawodnicy #58 i #61. Kropki co 1 s widać tylko u zawodników, którzy udostępnili taki zapis; rzadsze kropki u pozostałych to zapis trackera co 5 s — rzadziej próbkowany, ale bez błędów i zaników sygnału.</p>
 
 <h2>2. Dlaczego to nie może być błąd GPS?</h2>
 <div class="card">
-<p><strong>1. Zegar nie kłamie.</strong> Między bramkami A i B minęły tylko 23–24 sekundy. Pętla ma 361 m, więc przejechanie jej w tym czasie wymagałoby średniej prędkości co najmniej ok. 54 km/h — i to jest wartość <em>średnia</em>. Na ostrym zakręcie i nawrocie o prawie 180° trzeba zwolnić, więc na prostych odcinkach trzeba by jechać jeszcze szybciej, prawdopodobnie ponad 65 km/h. Dla porównania: zawodnicy jechali tam ok. 27 km/h, a pozostali uczestnicy pokonali pętlę w 43–60 sekund. Błąd GPS nie zmienia czasu — zegar w urządzeniu działa niezależnie od pozycji.</p>
-<p><strong>2. Cztery urządzenia rysują tę samą prostą linię.</strong> Ten sam przejazd zapisały jednocześnie: tracker organizatora i prywatne urządzenie zawodnika #58 oraz tracker organizatora i prywatne urządzenie zawodnika #61. Wszystkie cztery ślady pokrywają się co do kilku metrów. Gdyby to był błąd GPS, każde urządzenie myliłoby się w innym miejscu i w inny sposób — błędy GPS są losowe.</p>
-<p><strong>3. Kropki leżą dokładnie na prawdziwej drodze.</strong> Każdy punkt GPS układa się wzdłuż prostej drogi (z dokładnością do ok. pół metra). Błąd GPS rozrzuca punkty losowo, czasem w pole — nie prowadzi śladu precyzyjnie po innej, istniejącej drodze. Nie brakuje też żadnych punktów i nie widać zwolnienia przed zakrętem: prędkość jest stała, ok. 27 km/h, przez cały odcinek.</p>
-<p><strong>4. U pozostałych zawodników nie ma żadnego problemu.</strong> Dwie minuty wcześniej i pięć minut później inni zawodnicy przejechali ten sam zakręt bez śladu zakłóceń. Gdyby w tym miejscu występowały zakłócenia sygnału, dotknęłyby wszystkich.</p>
+<p><strong>1. Czas nie mieści pętli.</strong> Między bramkami A i B minęły tylko 23–24 sekundy (tracker: 23,0 s i 24,3 s; prywatne urządzenia: 23,1 s i 23,8 s). Pętla ma 377 m, więc przejechanie jej w tym czasie wymagałoby średniej prędkości ok. 57 km/h — i to jest wartość <em>średnia</em>, liczona na całej pętli. Na nawrocie o prawie 180° trzeba zwolnić: zawodnicy, którzy przejechali pętlę prawidłowo (#54, #62), zwalniali tam do 18–23 km/h. Przy takim zwolnieniu na zakręcie średnia 57 km/h wymagałaby na prostych jeszcze większych prędkości. Dla porównania: #58 i #61 jechali prosto ze stałą prędkością ok. 27 km/h (tracker #58: 24,8–29,3 km/h, bez zwolnienia), a pozostali uczestnicy pokonali pętlę w 43–60 sekund. Kontrola z szerszymi bramkami (200 m przed A i 200 m za B, na wspólnej drodze): #58 i #61 potrzebowali 88 s, #54 i #62 — 97 s. Różnica ok. 9 s odpowiada dodatkowym ok. 200 m pętli.</p>
+<p><strong>2. Cztery urządzenia rysują tę samą prostą linię.</strong> Ten sam przejazd zapisały jednocześnie: tracker organizatora i prywatne urządzenie zawodnika #58 oraz tracker organizatora i prywatne urządzenie zawodnika #61. Ślady pokrywają się co do kilku metrów (najbliższe punkty trackera i urządzenia prywatnego #58 różnią się o 1,6–3,7 m). Błędy GPS bywają skorelowane między urządzeniami, ale ich skala to pojedyncze metry — nie ok. 150 m. Żadne skorelowane zakłócenie nie „przesuwa” śladu z pętli na prostą drogę, zachowując przy tym stałą prędkość i brak przerw w zapisie.</p>
+<p><strong>3. Kropki leżą na prawdziwej drodze.</strong> Punkty GPS #58 i #61 układają się wzdłuż prostej drogi (mediana odległości od jej osi ok. 1,2 m, maks. ok. 3,7 m). Błąd GPS rozrzuca punkty bezładnie, czasem w pole — nie prowadzi śladu precyzyjnie po innej, istniejącej drodze. Nie brakuje też żadnych punktów: zapis prywatny #58 ma między bramkami 25 kolejnych punktów co 1 s (maks. przerwa 1 s), a tracker — 6 punktów co 5 s bez przerw. Prędkość jest stała (ok. 27 km/h) przez cały odcinek, bez zwolnienia przed zakrętem.</p>
+<p><strong>4. U pozostałych zawodników nie ma żadnego problemu.</strong> Zawodnik #54 przejechał bramkę A o 18:42:09, czyli ok. 2 minuty przed #58 (18:44:13), a zawodnik #53 o 18:49:47, ok. 5 minut po — obaj przejechali pętlę prawidłowo, bez śladu zakłóceń. Gdyby w tym miejscu występowały trwałe zakłócenia sygnału (teren, zabudowa), dotknęłyby wszystkich.</p>
 </div>
 
 <h2>3. Porównanie wszystkich zawodników (bramki A → B)</h2>
-<p>Czas między bramkami A i B, na podstawie zapisów trackerów organizatora (co 5 s, z interpolacją momentu przejścia przez bramkę). Kliknięcie wiersza podświetla zawodnika na mapie.</p>
+<p>Czasy między bramkami A i B z dwóch niezależnych źródeł: trackera organizatora (co 5 s, z interpolacją momentu przejścia przez bramkę) oraz — tam, gdzie jest dostępny — prywatnego urządzenia zawodnika (co 1 s). Godzina bramki A wg trackera (CET). Kliknięcie wiersza podświetla zawodnika na mapie.</p>
 <div class="card">
 <table>
-<thead><tr><th>Zawodnik</th><th>Czas A→B</th><th></th><th>Ocena</th></tr></thead>
+<thead><tr><th>Zawodnik</th><th>Bramka A (CET)</th><th>Czas A→B — tracker 5 s</th><th>Czas A→B — urządzenie 1 s</th><th>Dystans ścieżki A→B</th><th>Min. odległość od nawrotu pętli</th><th>Ocena</th></tr></thead>
 <tbody>
-<tr class="cut" data-rider="58"><td><strong>#58</strong></td><td>23 s</td><td><div class="bar"><span style="width:38%"></span></div></td><td>skrót — prosto</td></tr>
-<tr class="cut" data-rider="61"><td><strong>#61</strong></td><td>24 s</td><td><div class="bar"><span style="width:40%"></span></div></td><td>skrót — prosto</td></tr>
-<tr class="" data-rider="54"><td><strong>#54</strong></td><td>43 s</td><td><div class="bar"><span style="width:72%"></span></div></td><td>pełna pętla</td></tr>
-<tr class="" data-rider="62"><td><strong>#62</strong></td><td>43 s</td><td><div class="bar"><span style="width:72%"></span></div></td><td>pełna pętla</td></tr>
-<tr class="" data-rider="56"><td><strong>#56</strong></td><td>48 s</td><td><div class="bar"><span style="width:80%"></span></div></td><td>pełna pętla</td></tr>
-<tr class="" data-rider="57"><td><strong>#57</strong></td><td>49 s</td><td><div class="bar"><span style="width:82%"></span></div></td><td>pełna pętla</td></tr>
-<tr class="" data-rider="52"><td><strong>#52</strong></td><td>51 s</td><td><div class="bar"><span style="width:85%"></span></div></td><td>pełna pętla</td></tr>
-<tr class="" data-rider="53"><td><strong>#53</strong></td><td>53 s</td><td><div class="bar"><span style="width:88%"></span></div></td><td>pełna pętla</td></tr>
-<tr class="" data-rider="55"><td><strong>#55</strong></td><td>54 s</td><td><div class="bar"><span style="width:90%"></span></div></td><td>pełna pętla</td></tr>
-<tr class="" data-rider="50"><td><strong>#50</strong></td><td>58 s</td><td><div class="bar"><span style="width:97%"></span></div></td><td>pełna pętla</td></tr>
-<tr class="" data-rider="51"><td><strong>#51</strong></td><td>58 s</td><td><div class="bar"><span style="width:97%"></span></div></td><td>pełna pętla</td></tr>
-<tr class="" data-rider="59"><td><strong>#59</strong></td><td>60 s</td><td><div class="bar"><span style="width:100%"></span></div></td><td>pełna pętla</td></tr>
-
+<tr class="cut" data-rider="58"><td><strong>#58</strong></td><td>18:44:13</td><td>23 s <span class="bar" role="img" aria-label="czas 23 s"><span style="width:38%"></span></span></td><td>23 s</td><td>191 m</td><td>160 m</td><td>pominięcie pętli (prosto)</td></tr>
+<tr class="cut" data-rider="61"><td><strong>#61</strong></td><td>18:44:14</td><td>24 s <span class="bar" role="img" aria-label="czas 24 s"><span style="width:40%"></span></span></td><td>24 s</td><td>180 m</td><td>158 m</td><td>pominięcie pętli (prosto)</td></tr>
+<tr data-rider="54"><td><strong>#54</strong></td><td>18:42:09</td><td>43 s <span class="bar" role="img" aria-label="czas 43 s"><span style="width:72%"></span></span></td><td>43 s</td><td>350 m</td><td>26 m</td><td>pełna pętla</td></tr>
+<tr data-rider="62"><td><strong>#62</strong></td><td>18:42:09</td><td>43 s <span class="bar" role="img" aria-label="czas 43 s"><span style="width:72%"></span></span></td><td>42 s</td><td>314 m</td><td>19 m</td><td>pełna pętla</td></tr>
+<tr data-rider="56"><td><strong>#56</strong></td><td>19:05:11</td><td>48 s <span class="bar" role="img" aria-label="czas 48 s"><span style="width:80%"></span></span></td><td>—</td><td>353 m</td><td>26 m</td><td>pełna pętla</td></tr>
+<tr data-rider="57"><td><strong>#57</strong></td><td>19:05:09</td><td>49 s <span class="bar" role="img" aria-label="czas 49 s"><span style="width:82%"></span></span></td><td>—</td><td>339 m</td><td>18 m</td><td>pełna pętla</td></tr>
+<tr data-rider="52"><td><strong>#52</strong></td><td>19:05:11</td><td>51 s <span class="bar" role="img" aria-label="czas 51 s"><span style="width:85%"></span></span></td><td>—</td><td>323 m</td><td>22 m</td><td>pełna pętla</td></tr>
+<tr data-rider="53"><td><strong>#53</strong></td><td>18:49:47</td><td>53 s <span class="bar" role="img" aria-label="czas 53 s"><span style="width:88%"></span></span></td><td>54 s</td><td>338 m</td><td>25 m</td><td>pełna pętla</td></tr>
+<tr data-rider="55"><td><strong>#55</strong></td><td>18:58:04</td><td>54 s <span class="bar" role="img" aria-label="czas 54 s"><span style="width:90%"></span></span></td><td>—</td><td>337 m</td><td>27 m</td><td>pełna pętla</td></tr>
+<tr data-rider="50"><td><strong>#50</strong></td><td>19:37:09</td><td>58 s <span class="bar" role="img" aria-label="czas 58 s"><span style="width:97%"></span></span></td><td>—</td><td>324 m</td><td>27 m</td><td>pełna pętla</td></tr>
+<tr data-rider="51"><td><strong>#51</strong></td><td>19:37:08</td><td>58 s <span class="bar" role="img" aria-label="czas 58 s"><span style="width:97%"></span></span></td><td>—</td><td>327 m</td><td>24 m</td><td>pełna pętla</td></tr>
+<tr data-rider="59"><td><strong>#59</strong></td><td>19:14:13</td><td>60 s <span class="bar" role="img" aria-label="czas 60 s"><span style="width:100%"></span></span></td><td>—</td><td>346 m</td><td>31 m</td><td>pełna pętla</td></tr>
 </tbody>
 </table>
-<p class="small">Pętla między bramkami A i B ma 361 m. Pomiar po śladzie GPX trasy daje ok. 377 m; użyto krótszej wartości, korzystniejszej dla zawodników #58 i #61 (wymagana prędkość wychodzi wtedy niższa). Organizator w komunikacie nr 4 mierzył węższy odcinek wewnątrz bramek A–B (ok. 290 m pętli, czas 18:44:17–18:44:32) — wniosek jest ten sam.</p>
+<p class="small">Pętla między bramkami A i B ma 377 m (pomiar po oficjalnym śladzie GPX trasy); prosta między bramkami ma 179 m. Organizator w komunikacie nr 4 mierzył węższy odcinek wewnątrz bramek A–B (ok. 290 m pętli, punkty trackera 18:44:17–18:44:32) — wniosek jest ten sam. Czasy z urządzeń prywatnych (#53, #54, #58, #61, #62) zgadzają się z trackerami co do ok. 1 s.</p>
 </div>
 
 <h2>4. Co dalej?</h2>
@@ -118,7 +117,7 @@
 <p>Organizator w <a href="https://kbrkornik.com/komunikat-nr-4-zimowy-szwung-2026/">komunikacie nr 4</a> nałożył na zawodników #58 i #61 karę czasową +30 minut za dwa naruszenia regulaminu (w tym za pominięcie pętli w Jeziorach Wielkich). Niniejszy raport dotyczy wyłącznie odcinka w Jeziorach Wielkich i ma umożliwić każdemu czytelnikowi samodzielną weryfikację ustaleń na mapie powyżej.</p>
 <details>
 <summary>Źródła i metoda (dla zainteresowanych)</summary>
-<p class="small">Dane: oficjalny ślad trasy (course_route.gpx), zapisy trackerów organizatora co 5 s dla wszystkich 12 zawodników oraz prywatne zapisy GPX co 1 s dla zawodników #53, #54, #58, #61 i #62. Bramka A znajduje się na rozwidleniu przed pętlą (ok. 52,39 km trasy), bramka B w miejscu ponownego połączenia z trasą (ok. 52,75 km). Czasy przejścia przez bramki wyznaczono przez interpolację między kolejnymi punktami trackera. Czasy podano w CET.</p>
+<p class="small">Dane: oficjalny ślad trasy (course_route.gpx; długość 56,0 km — stąd oznaczenia kilometrów powyżej 50), zapisy trackerów organizatora co 5 s dla wszystkich 12 zawodników na dystansie 50 km (numery #50–#59, #61, #62; numer 60 nie występuje w danych) oraz prywatne zapisy zawodników co 1 s dla #53, #54, #58, #61 i #62 (eksporty TCX ze Stravy; dla #62 GPX z czasami). Bramki A i B to linie prostopadłe do trasy w punktach 52,33 km (52.183011, 17.118293) i 52,71 km (52.183699, 17.120666) oficjalnego śladu — tuż za rozwidleniem i tuż przed ponownym połączeniem, więc przecinają obie odnogi. Czasy przejścia przez bramki wyznaczono przez interpolację między kolejnymi punktami zapisu. Zegary urządzeń prywatnych #53, #54, #58 i #61 są przesunięte o ok. +1 h względem trackera (czas lokalny zapisany jako UTC), co nie wpływa na czasy trwania. Czasy podano w CET. Raport: 9 grudnia 2026.</p>
 </details>
 </div>
 
@@ -131,7 +130,7 @@ const COLORS = {"50":"#7d3c98","51":"#8e44ad","52":"#2e86c1","53":"#1abc9c","54"
 const map = L.map("map",{maxBounds:[[52.1800,17.1145],[52.1870,17.1240]],maxBoundsViscosity:0.7}).fitBounds([[52.1818,17.1172],[52.1852,17.1218]]);
 L.tileLayer("tiles-jeziory/{z}/{x}/{y}.png",{minZoom:16,maxZoom:18,maxNativeZoom:18,attribution:"© OpenStreetMap contributors"}).addTo(map);
 // official course
-L.polyline(DATA.course,{color:"#1f6fb2",weight:6,opacity:0.9}).addTo(map).bindTooltip("Oficjalna trasa — pętla 361 m");
+L.polyline(DATA.course,{color:"#1f6fb2",weight:6,opacity:0.9}).addTo(map).bindTooltip("Oficjalna trasa — pętla 377 m");
 // gates
 function gateLine(pts,label){
   L.polyline(pts,{color:"#17202a",weight:5,opacity:0.95}).addTo(map);
