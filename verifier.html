@@ -3,84 +3,143 @@
 <head>
 <meta charset="utf-8">
 <title>Coach Tommy Verifier</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="assets/icon.jpg" type="image/jpeg">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; height: 100vh; color: #2b2b2b; }
-  #sidebar { width: 340px; min-width: 340px; padding: 14px; overflow-y: auto; background: #f6f4f0; border-right: 1px solid #e3ded6; }
-  #map { flex: 1; background: #ddd; }
-  .back { display: inline-block; font-size: 12.5px; color: #14535c; text-decoration: none; margin-bottom: 8px; font-weight: 500; }
-  .back:hover { color: #c2571f; text-decoration: underline; }
-  h1 { font-size: 17px; margin: 0 0 12px; display: flex; align-items: center; gap: 9px; color: #14535c; }
+  :root {
+    --teal: #14535c; --teal-dark: #0f3f46; --accent: #c2571f;
+    --border: #e3ded6; --bg: #f6f4f0; --muted: #6e675e;
+    --ok: #1b5e20; --warn: #e65100; --bad: #b71c1c; --cut: #8b0000;
+  }
+  body { margin: 0; font: 16px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; height: 100vh; height: 100dvh; color: #2b2b2b; }
+  #sidebar { width: 340px; min-width: 340px; padding: 14px; overflow-y: auto; background: var(--bg); border-right: 1px solid var(--border); }
+  #map { flex: 1; background: #ddd; min-width: 0; }
+  .back { display: inline-block; font-size: 13px; color: var(--teal); text-decoration: none; margin-bottom: 8px; font-weight: 500; }
+  .back:hover { color: var(--accent); text-decoration: underline; }
+  h1 { font-size: 17px; margin: 0 0 12px; display: flex; align-items: center; gap: 9px; color: var(--teal); }
   h1 img { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #d5cfc5; object-fit: cover; flex-shrink: 0; }
-  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #7c7468; margin: 16px 0 6px; }
-  select, button { font: inherit; padding: 5px 8px; background: #fff; border: 1px solid #d5cfc5; border-radius: 6px; color: inherit; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #7c7468; margin: 18px 0 6px; }
+  select, button, input[type="search"] { font: inherit; font-size: 16px; padding: 10px 12px; min-height: 44px; background: #fff; border: 1px solid #d5cfc5; border-radius: 8px; color: inherit; }
   #event { width: 100%; margin-top: 4px; }
+  #riderSearch { width: 100%; margin: 8px 0 6px; }
   #riders { display: flex; flex-direction: column; gap: 2px; }
-  .rider { padding: 5px 8px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; }
+  .rider { padding: 10px; min-height: 44px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .rider:hover { background: #ebe6de; }
-  .rider.active { background: #14535c; color: #fff; }
-  .rider .bib { color: #8a8378; font-size: 12px; }
+  .rider.active { background: var(--teal); color: #fff; }
+  .rider .bib { color: #8a8378; font-size: 13px; white-space: nowrap; }
   .rider.active .bib { color: #b7d7db; }
-  .legend { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
+  .rider .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .rider .dot.ok { background: var(--ok); }
+  .rider .dot.warn { background: var(--warn); }
+  .rider .dot.bad { background: var(--bad); }
+  .rider .dot.none { background: transparent; }
+  .rider .rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
   .legend span { display: inline-flex; align-items: center; gap: 4px; }
   .legend i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
   .ctl { margin-top: 6px; }
-  .ctl label { display: flex; align-items: center; gap: 6px; }
-  .ctl input[type=range] { width: 100%; accent-color: #14535c; }
-  .ctl input[type=checkbox] { accent-color: #14535c; }
+  .ctl label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .ctl input[type=range] { width: 100%; accent-color: var(--teal); min-height: 44px; }
+  .ctl input[type=checkbox] { accent-color: var(--teal); width: 20px; height: 20px; flex-shrink: 0; }
   #tolVal { font-variant-numeric: tabular-nums; font-weight: 600; }
   table { width: 100%; border-collapse: collapse; }
-  td { padding: 3px 0; border-bottom: 1px solid #e3ded6; }
+  td { padding: 5px 0; border-bottom: 1px solid var(--border); }
   td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
-  .off { color: #b71c1c; font-weight: 600; }
-  .cut { color: #8b0000; font-weight: 600; }
-  .note { color: #6e675e; font-size: 12px; margin-top: 10px; }
+  .off { color: var(--bad); font-weight: 600; }
+  .cut { color: var(--cut); font-weight: 600; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  details { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+  details > summary { cursor: pointer; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #7c7468; font-weight: 600; padding: 10px 0; min-height: 44px; display: flex; align-items: center; }
+  /* Verdict-first panel */
+  #verdict { border-radius: 10px; padding: 12px 14px; margin-top: 12px; border: 1px solid var(--border); background: #fff; }
+  #verdict .vtitle { font-size: 17px; font-weight: 700; line-height: 1.3; }
+  #verdict .vsub { font-size: 14px; color: var(--muted); margin-top: 4px; }
+  #verdict.ok { border-left: 5px solid var(--ok); }
+  #verdict.ok .vtitle { color: var(--ok); }
+  #verdict.warn { border-left: 5px solid var(--warn); }
+  #verdict.warn .vtitle { color: var(--warn); }
+  #verdict.bad { border-left: 5px solid var(--bad); }
+  #verdict.bad .vtitle { color: var(--bad); }
+  #verdict.empty { border-left: 5px solid #bdb5a8; }
+  #verdict.empty .vtitle { color: var(--muted); font-weight: 500; font-size: 15px; }
+  /* Tappable evidence rows */
+  #evidence { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .evrow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; min-height: 48px; cursor: pointer; }
+  .evrow .evmain { flex: 1; min-width: 0; }
+  .evrow .evsub { display: block; font-size: 13px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+  .evrow .evchev { color: var(--muted); flex-shrink: 0; }
+  .evrow.confirmed { border-left: 5px solid var(--cut); }
+  .evrow.potential { border-left: 5px solid #ffb74d; }
+  .evrow.offcourse { border-left: 5px solid var(--warn); }
+  /* Map legend overlay (desktop: inside map; mobile: hidden, legend lives in sheet) */
+  #mapLegend { background: rgba(255,255,255,.92); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5; max-width: 230px; }
+  #mapLegend .legend { margin-top: 2px; font-size: 12px; }
+  /* Mobile: map-first with bottom sheet */
+  #sheetHandle { display: none; }
   @media (max-width: 720px) {
-    body { flex-direction: column; height: auto; }
-    #sidebar { width: 100%; min-width: 0; border-right: 0; border-bottom: 1px solid #e3ded6; max-height: 46vh; }
-    #map { height: 54vh; }
+    body { flex-direction: column-reverse; }
+    #map { flex: 1; min-height: 0; }
+    #sidebar { width: 100%; min-width: 0; border-right: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 18px rgba(0,0,0,.18); padding: 6px 14px calc(14px + env(safe-area-inset-bottom)); max-height: 62dvh; flex-shrink: 0; }
+    #sheetHandle { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; background: none; border: 0; padding: 6px 0 2px; cursor: pointer; }
+    #sheetHandle::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: #c9c2b4; }
+    body.sheet-collapsed #sidebar { max-height: 118px; overflow: hidden; }
+    body.sheet-collapsed #sheetBody { display: none; }
+    #mapLegend { display: none; }
+    .leaflet-popup-content { font-size: 15px; line-height: 1.5; }
   }
 </style>
 </head>
 <body>
 <div id="sidebar">
+  <button id="sheetHandle" type="button" aria-label="Toggle panel"></button>
+  <div id="sheetBody">
   <a class="back" href="index.html">&larr; Coach Tommy Random</a>
   <h1><img src="assets/icon.jpg" alt=""> Coach Tommy Verifier</h1>
   <label>Event<br><select id="event"></select></label>
   <div class="ctl">
     <label><input type="checkbox" id="showAll"> Show all events</label>
-    <div>Hidden events still load — this only trims the list (saved per browser).</div>
+    <div class="note" style="margin-top:2px">Hidden events still load — this only trims the list (saved per browser).</div>
   </div>
   <h2>Riders</h2>
+  <input type="search" id="riderSearch" placeholder="Search name or bib…" autocomplete="off">
   <div id="riders"></div>
-  <h2>Threshold</h2>
-  <div class="ctl">
-    <label><input type="checkbox" id="autoT" checked> Adaptive (auto per rider)</label>
-    <input type="range" id="tol" min="5" max="60" step="1" value="20" disabled>
-    <div>Off-course threshold: <span id="tolVal">auto</span></div>
+  <div id="verdict" class="empty"><div class="vtitle">Select a rider to see the verdict.</div></div>
+  <div id="evidence"></div>
+  <details id="detailsBox">
+    <summary>Technical details</summary>
+    <div id="stats"><div class="note">Select a rider.</div></div>
+  </details>
+  <details>
+    <summary>Threshold &amp; Strava upload</summary>
+    <h2>Threshold</h2>
+    <div class="ctl">
+      <label><input type="checkbox" id="autoT" checked> Adaptive (auto per rider)</label>
+      <input type="range" id="tol" min="5" max="60" step="1" value="20" disabled>
+      <div>Off-course threshold: <span id="tolVal">auto</span></div>
+    </div>
+    <h2>Strava file (1 s GPS)</h2>
+    <div class="ctl">
+      <label for="stravaFile" style="display:block; min-height:0">Replace the selected rider's platform track (~30 s cadence) with a 1 s Strava export. Processed in your browser — the file never leaves your machine.</label>
+      <input type="file" id="stravaFile" accept=".gpx,.tcx" style="margin-top:6px; width:100%" disabled>
+      <div id="stravaStatus" class="note">Select a rider first.</div>
+    </div>
+  </details>
+  <details>
+    <summary>Legend</summary>
+    <div class="legend">
+      <span><i style="background:#1b5e20"></i>on course</span>
+      <span><i style="background:linear-gradient(90deg,#1b5e20,#a5d6a7)"></i>drift (gradient = farther)</span>
+      <span><i style="background:#e65100"></i>far off</span>
+      <span><i style="background:#b71c1c"></i>way off</span>
+    </div>
+    <div class="legend">
+      <span><i style="background:#8b0000; height:6px"></i>confirmed cut</span>
+      <span><i style="background:#ffb74d; height:6px"></i>potential — check manually</span>
+    </div>
+  </details>
   </div>
-  <h2>Strava file (1 s GPS)</h2>
-  <div class="ctl">
-    <label for="stravaFile" style="display:block">Replace the selected rider's platform track (~30 s cadence) with a 1 s Strava export. Processed in your browser — the file never leaves your machine.</label>
-    <input type="file" id="stravaFile" accept=".gpx,.tcx" style="margin-top:6px; width:100%" disabled>
-    <div id="stravaStatus" class="note">Select a rider first.</div>
-  </div>
-  <h2>Legend</h2>
-  <div class="legend">
-    <span><i style="background:#1b5e20"></i>on course</span>
-    <span><i style="background:linear-gradient(90deg,#1b5e20,#a5d6a7)"></i>drift (gradient = farther)</span>
-    <span><i style="background:#e65100"></i>far off</span>
-    <span><i style="background:#b71c1c"></i>way off</span>
-  </div>
-  <div class="legend">
-    <span><i style="background:#8b0000; height:6px"></i>confirmed cut</span>
-    <span><i style="background:#ffb74d; height:6px"></i>potential — check manually</span>
-  </div>
-  <h2>Stats</h2>
-  <div id="stats"><div class="note">Select a rider.</div></div>
 </div>
 <div id="map"></div>
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -153,7 +212,8 @@ function otsu(devs) {
   return Math.round(Math.min(60, Math.max(12, bestT)));
 }
 
-const map = L.map("map", { preferCanvas: true });
+const map = L.map("map", { preferCanvas: true, zoomControl: false });
+L.control.zoom({ position: "bottomright" }).addTo(map);
 // tiles live in the coach-tommy-tiles repo served by its own GitHub Pages;
 // VERIFIER_TILE_URL (e.g. set from a local file) overrides for offline use
 L.tileLayer(window.VERIFIER_TILE_URL || "https://michal-fularz.github.io/coach-tommy-tiles/tiles/{z}/{x}/{y}.png", {
@@ -381,7 +441,11 @@ function applyUploadedTrack(file) {
     const same = event === targetEvent;
     if (same) {
       const row = document.querySelector(`.rider[data-name="${CSS.escape(riderKey(rider))}"]`);
-      if (row) row.querySelector(".bib").textContent = `#${rider.bib} · 1 s`;
+      if (row) {
+        row.querySelector(".bib").textContent = `#${rider.bib} · 1 s`;
+        const dot = row.querySelector(".dot");
+        if (dot) dot.className = "dot none"; // stale verdict until re-analyzed
+      }
     }
     const cad = medianCadence(pts);
     let msg = `${file.name}: ${pts.length} fixes, median cadence ` +
@@ -711,10 +775,25 @@ function analyze(rider, sm, T) {
     for (let i = a; i < b; i++) dist += segLen[i];
     for (let i = a; i <= b; i++) if (devs[i] > maxDev) maxDev = devs[i];
     return { dist, dur: pts[b][3] - pts[a][3], t0: pts[a][3],
-             maxDev, km: cache.get(rider).s[a] };
+             maxDev, km: cache.get(rider).s[a], idx: a };
   }).sort((x, y) => y.dist - x.dist);
   return { ridden, offDist, offTime, driftDist, maxDev, maxDevAt: pts[maxDevI][3], excursions: exc, courseLen: cum[cum.length - 1] };
 }
+
+const legendControl = L.control({ position: "bottomleft" });
+legendControl.onAdd = () => {
+  const div = L.DomUtil.create("div", "");
+  div.id = "mapLegend";
+  div.innerHTML =
+    `<div class="legend"><span><i style="background:#1b5e20"></i>on course</span>` +
+    `<span><i style="background:linear-gradient(90deg,#1b5e20,#a5d6a7)"></i>drift</span>` +
+    `<span><i style="background:#e65100"></i>far off</span>` +
+    `<span><i style="background:#b71c1c"></i>way off</span></div>` +
+    `<div class="legend"><span><i style="background:#8b0000; height:6px"></i>confirmed cut</span>` +
+    `<span><i style="background:#ffb74d; height:6px"></i>possible — check</span></div>`;
+  return div;
+};
+legendControl.addTo(map);
 
 function drawCourse() {
   courseLayer.clearLayers(); cutsLayer.clearLayers();
@@ -727,8 +806,10 @@ function drawCourse() {
   map.fitBounds(L.polyline(event.course.points.map(p => [p[0], p[1]])).getBounds(), { padding: [20, 20] });
 }
 
+const cutLayers = new Map(); // cut object -> Leaflet polyline (for evidence fly-to)
 function drawCuts(cuts) {
   cutsLayer.clearLayers();
+  cutLayers.clear();
   for (const c of cuts) {
     const arc = L.polyline(c.latlngs, { color: CONF_COLOR[c.conf] || "#8b0000",
       weight: c.conf === "confirmed" ? 6 : 5,
@@ -736,9 +817,18 @@ function drawCuts(cuts) {
     arc.bindPopup(`<b>Skipped section</b> <span style="color:${CONF_COLOR[c.conf]}">${c.conf}</span><br>at km ${(c.km / 1000).toFixed(1)} of course<br>` +
       `course arc: ${Math.round(c.arc)} m<br>rider traveled: ${Math.round(c.path)} m<br>` +
       `time: ${fmtDur(c.dur)} · saved ${Math.round(c.saved)} m · depth ${Math.round(c.depth)} m<br>` +
-      `on road: ${c.roadFrac}% · fix gap up to ${Math.round(c.maxDt)} s`);
+      `on road: ${c.roadFrac}% · fix gap up to ${Math.round(c.maxDt)} s`,
+      { maxWidth: Math.min(320, Math.max(220, window.innerWidth * 0.85)) });
+    cutLayers.set(c, arc);
     L.polyline(c.chordCoords, { color: "#b71c1c", weight: 2.5, dashArray: "6 6", opacity: .8 }).addTo(cutsLayer);
   }
+}
+
+function flyToCut(c) {
+  const layer = cutLayers.get(c);
+  if (!layer) return;
+  map.flyToBounds(layer.getBounds(), { padding: [40, 40], maxZoom: 16 });
+  map.once("moveend", () => { if (cutsLayer.hasLayer(layer)) layer.openPopup(); });
 }
 
 function drawTrack(rider, sm) {
@@ -754,7 +844,7 @@ function drawTrack(rider, sm) {
     seg.on("click", e => {
       const i = Math.round((start + end) / 2);
       const p = pts[i];
-      L.popup().setLatLng(e.latlng).setContent(
+      L.popup({ maxWidth: Math.min(320, Math.max(220, window.innerWidth * 0.85)) }).setLatLng(e.latlng).setContent(
         `<b>${rider.name}</b><br>${fmtT(p[3])}<br>km ${((cache.get(rider).s[i]) / 1000).toFixed(1)} on course<br>` +
         `deviation: ${Math.round(devs[i])} m` +
         (p[4] != null ? `<br>speed: ${p[4]} km/h` : "")).openOn(map);
@@ -768,16 +858,76 @@ function drawTrack(rider, sm) {
   flush(pts.length - 1);
 }
 
+function verdictFor(a, cov, cuts) {
+  const confirmed = cuts.filter(c => c.conf === "confirmed");
+  const potential = cuts.filter(c => c.conf !== "confirmed");
+  const covPct = a.courseLen ? Math.round(100 * cov.coveredArc / a.courseLen) : 100;
+  if (confirmed.length) {
+    const total = Math.round(confirmed.reduce((s, c) => s + c.arc, 0));
+    const where = confirmed.length === 1
+      ? `at km ${(confirmed[0].km / 1000).toFixed(1)}`
+      : `(${confirmed.length} sections)`;
+    return { level: "bad", title: `${confirmed.length} confirmed cut${confirmed.length > 1 ? "s" : ""} ${where} — ${total} m skipped`,
+      sub: `Tap a section below to see it on the map.` };
+  }
+  if (potential.length) {
+    return { level: "warn", title: `${potential.length} possible cut${potential.length > 1 ? "s" : ""} — check manually`,
+      sub: `Upload a 1 s Strava file for a definitive answer.` };
+  }
+  return { level: "ok", title: "No cuts detected",
+    sub: `${covPct}% of course ridden · ${fmtDur(a.offTime)} off course` };
+}
+
 function showStats(rider, a, cov, cuts) {
   const pct = a.ridden ? (100 * a.offDist / a.ridden).toFixed(1) : "0";
   const covPct = (100 * cov.coveredArc / a.courseLen).toFixed(1);
-  const cutRows = cuts.slice(0, 5).map(c =>
+  const v = verdictFor(a, cov, cuts);
+  const verdictEl = document.getElementById("verdict");
+  verdictEl.className = v.level;
+  verdictEl.innerHTML = `<div class="vtitle">${v.title}</div><div class="vsub">${v.sub}</div>`;
+  // Evidence: tappable rows that fly the map to the spot
+  const evBox = document.getElementById("evidence");
+  evBox.innerHTML = "";
+  const mkRow = (cls, main, sub, onclick) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "evrow " + cls;
+    b.innerHTML = `<span class="evmain">${main}<span class="evsub">${sub}</span></span><span class="evchev">›</span>`;
+    b.onclick = onclick;
+    evBox.appendChild(b);
+  };
+  if (cuts.length) {
+    const h = document.createElement("h2"); h.textContent = "Cut sections — tap to view"; evBox.appendChild(h);
+    for (const c of cuts.slice(0, 10)) {
+      const label = c.conf === "confirmed" ? "Confirmed cut" : "Possible cut — check manually";
+      mkRow(c.conf === "confirmed" ? "confirmed" : "potential",
+        `km ${(c.km / 1000).toFixed(1)} — ${label}`,
+        `${Math.round(c.arc)} m skipped · saved ${Math.round(c.saved)} m · ${fmtDur(c.dur)}`,
+        () => flyToCut(c));
+    }
+    if (cuts.length > 10) {
+      const n = document.createElement("div"); n.className = "note";
+      n.textContent = `+ ${cuts.length - 10} more in Technical details.`; evBox.appendChild(n);
+    }
+  }
+  if (a.excursions.length) {
+    const h = document.createElement("h2"); h.textContent = "Biggest off-course excursions"; evBox.appendChild(h);
+    for (const e of a.excursions.slice(0, 5)) {
+      mkRow("offcourse",
+        `km ${(e.km / 1000).toFixed(1)} — ${Math.round(e.dist)} m off course`,
+        `${fmtT(e.t0)} · ${fmtDur(e.dur)} · max ${Math.round(e.maxDev)} m away`,
+        () => {
+          const pts = rider.points;
+          if (pts[e.idx]) map.flyTo([pts[e.idx][0], pts[e.idx][1]], Math.max(map.getZoom(), 15));
+        });
+    }
+  }
+  const cutRows = cuts.map(c =>
     `<tr><td colspan="2" style="border-bottom:none;padding:2px 0">
       km ${(c.km / 1000).toFixed(1)}:
       <span class="cut" style="color:${CONF_COLOR[c.conf]}">${Math.round(c.arc)} m skipped — ${c.conf}</span>
       (saved ${Math.round(c.saved)} m, depth ${Math.round(c.depth)} m, road ${c.roadFrac}%, ${fmtDur(c.dur)})
     </td></tr>`).join("");
-  const excRows = a.excursions.slice(0, 5).map(e =>
+  const excRows = a.excursions.map(e =>
     `<tr><td colspan="2" style="border-bottom:none;padding:2px 0">
       ${fmtT(e.t0)} — km ${(e.km / 1000).toFixed(1)} on course:
       <span class="off">${Math.round(e.dist)} m off</span>,
@@ -798,6 +948,26 @@ function showStats(rider, a, cov, cuts) {
     ${a.excursions.length ? `<h2>Biggest off-course excursions</h2><table>${excRows}</table>` : ""}`;
 }
 
+function riderDot(rider) {
+  const entry = cache.get(rider);
+  if (!entry) return "none";
+  const cuts = entry.cov.cuts;
+  if (cuts.some(c => c.conf === "confirmed")) return "bad";
+  if (cuts.length) return "warn";
+  return "ok";
+}
+function refreshRiderDots() {
+  document.querySelectorAll(".rider").forEach(el => {
+    const dot = el.querySelector(".dot");
+    if (dot) dot.className = "dot " + riderDotByKey(el.dataset.name);
+  });
+}
+function riderDotByKey(key) {
+  if (!event) return "none";
+  const r = event.riders.find(x => riderKey(x) === key);
+  return r ? riderDot(r) : "none";
+}
+
 function redraw() {
   if (!currentRider) return;
   const entry = cache.get(currentRider);
@@ -809,6 +979,7 @@ function redraw() {
   drawTrack(currentRider, entry.sm);
   drawCuts(entry.cov.cuts);
   showStats(currentRider, analyze(currentRider, entry.sm, TOL), entry.cov, entry.cov.cuts);
+  refreshRiderDots();
 }
 
 function selectRider(rider) {
@@ -914,6 +1085,18 @@ function refreshEventOptions(selected) {
 function init() {
   const evSel = document.getElementById("event");
   const showAll = document.getElementById("showAll");
+  const handle = document.getElementById("sheetHandle");
+  if (handle) handle.onclick = () => {
+    document.body.classList.toggle("sheet-collapsed");
+    map.invalidateSize();
+  };
+  const search = document.getElementById("riderSearch");
+  if (search) search.oninput = () => {
+    const q = search.value.trim().toLowerCase().replace(/^#/, "");
+    document.querySelectorAll(".rider").forEach(el => {
+      el.style.display = !q || el.dataset.name.toLowerCase().includes(q) ? "" : "none";
+    });
+  };
   showAll.checked = readShowAll();
   showAll.onchange = () => {
     writeShowAll(showAll.checked);
@@ -954,15 +1137,21 @@ function loadEvent(e, roads) {
       const div = document.createElement("div");
       div.className = "rider";
       div.dataset.name = riderKey(r);
-      div.innerHTML = `<span>${r.name}</span><span class="bib">#${r.bib}${uploaded.get(r) ? " · 1 s" : ""}</span>`;
+      div.innerHTML = `<span class="dot none"></span><span class="rname">${r.name}</span><span class="bib">#${r.bib}${uploaded.get(r) ? " · 1 s" : ""}</span>`;
       div.onclick = () => selectRider(r);
       box.appendChild(div);
     });
+  const searchEl = document.getElementById("riderSearch");
+  if (searchEl) searchEl.value = "";
+  const verdictEl = document.getElementById("verdict");
+  if (verdictEl) { verdictEl.className = "empty"; verdictEl.innerHTML = '<div class="vtitle">Select a rider to see the verdict.</div>'; }
+  const evEl = document.getElementById("evidence");
+  if (evEl) evEl.innerHTML = "";
   document.getElementById("stats").innerHTML = '<div class="note">Select a rider.</div>';
   document.getElementById("stravaFile").disabled = true;
   document.getElementById("stravaFile").value = "";
   setStatus("Select a rider first.");
-  riderLayer.clearLayers(); cutsLayer.clearLayers();
+  riderLayer.clearLayers(); cutsLayer.clearLayers(); cutLayers.clear();
 }
 
 init();
