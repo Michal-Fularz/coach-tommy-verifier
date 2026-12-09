@@ -1088,6 +1088,8 @@ async function selectEvent(name, opts) {
   });
   if (!ev || seq !== loadSeq) return;
   loadEvent(ev.data, ev.roads);
+  const errEl = document.getElementById("eventError");
+  if (errEl) errEl.hidden = true;
   if (hideStage) hideStage1();
 }
 
