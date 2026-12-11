@@ -27,9 +27,12 @@ Platform tracking can drop to ~30 s updates, which makes corner cuts
 ambiguous. To verify a rider properly, upload their 1 s Strava export
 (GPX/TCX) via **Strava file (1 s GPS)** in the sidebar — the file is
 parsed in your browser, never uploaded anywhere, and the matching and cut
-detection re-run on the dense track. Exports of another athlete's
-activity have no timestamps (Strava strips them); they are reconstructed
-automatically by aligning the file with that rider's platform track.
+detection re-run on the dense track. The platform track stays on the map
+in slate for comparison, and a switch next to the upload control flips
+which track drives the verdict, cuts and stats (the slate line is always
+the other one). Exports of another athlete's activity have no timestamps
+(Strava strips them); they are reconstructed automatically by aligning
+the file with that rider's platform track.
 
 Events without participant tracking have a single **Upload GPX here** rider
 —a copy of the course, i.e. a perfect match. Select it and upload a GPX to
@@ -55,6 +58,7 @@ stats panel):
 |---|---|
 | Dark red (thick) | **Confirmed** cut — the shortcut follows a real road and the tracker reported dense fixes |
 | Light orange | **Potential** cut — check manually (may be an artifact of GPS straight-lining or sparse tracking) |
+| Slate (thick, under the colored line) | The other track — platform or uploaded GPX, whichever is not active. Where slate peeks out from under the colored line, the two tracks disagree (e.g. a sparse platform chord straight-lining a curve). Slate blue-grey, distinct from the dark-grey official course line |
 
 The dashed red line between the cut's endpoints shows the chord the rider
 actually took. Click a cut section on the map for details: time, meters

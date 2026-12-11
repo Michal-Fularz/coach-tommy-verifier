@@ -191,11 +191,22 @@ as light orange "potential — check manually" (artifact at lower opacity).
 
 The sidebar accepts a GPX/TCX export (e.g. from Strava) for the selected
 rider. Parsing happens in the browser; the file never leaves the machine.
-The uploaded track replaces the rider's platform track, the cache is
-invalidated and the whole pipeline re-runs. The rider list marks replaced
-riders with `· 1 s`, and the status line shows the parsed fix count and
-median cadence, warning when the file is not ~1 s data or when course
-coverage drops below 50 % (likely wrong file for that rider).
+The uploaded track becomes the active source: the whole pipeline re-runs
+on it, while the platform track stays on the map as a slate casing
+underneath the colored line (and vice versa when the platform track is
+active). A switch next to the upload control flips which track drives
+the verdict, cuts, stats and rider dot; each source keeps its own
+analysis cache and its own Otsu threshold, so switching back is instant.
+The rider list marks riders with an upload as `· GPX`, and the status
+line shows the parsed fix count and median cadence, warning when the
+file is not ~1 s data or when course coverage drops below 50 % (likely
+wrong file for that rider). GPS dots show the platform fixes from
+zoom 14 — they are the evidence of sparsity, most valuable exactly when
+the platform track is the slate ghost — and the uploaded fixes from
+zoom 18, where 1 s spacing is individually resolvable. Dots take their
+track's role color: deviation colors when active, slate when ghost.
+Dual-track display is suppressed for the synthetic "Upload GPX here"
+rider, whose platform track is the course itself.
 
 Strava strips all timestamps from GPX exports of another athlete's
 activity, so untimed exports are supported: the uploaded points are
