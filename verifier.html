@@ -84,6 +84,10 @@
   .evbtn .chev { color: var(--muted); flex-shrink: 0; }
   .evbtn.current { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
   #backToEvents { width: 100%; text-align: left; margin-bottom: 10px; cursor: pointer; }
+  /* Source switch (platform vs uploaded GPX) */
+  #sourceSwitch { display: flex; gap: 6px; margin-top: 8px; }
+  #sourceSwitch button { flex: 1; cursor: pointer; font-size: 14px; padding: 8px 6px; min-height: 40px; }
+  #sourceSwitch button.active { background: var(--teal); color: #fff; border-color: var(--teal); }
   /* Rider picker collapsed state (after a rider is picked) */
   #ridersWrap.collapsed #riders, #ridersWrap.collapsed #riderSearch { display: none; }
   #riderToggle { width: 100%; text-align: left; cursor: pointer; margin-top: 6px; }
@@ -141,12 +145,17 @@
       <label><input type="checkbox" id="autoT" checked> Adaptive (auto per rider)</label>
       <input type="range" id="tol" min="5" max="60" step="1" value="20" disabled>
       <div>Off-course threshold: <span id="tolVal">auto</span></div>
-      <label><input type="checkbox" id="showPoints" checked> GPS points (dots = true fixes; hidden for 1 s uploads)</label>
+      <label><input type="checkbox" id="showPoints" checked> GPS points (dots = true fixes; 1 s uploads from zoom 18)</label>
     </div>
     <h2>Strava file (1 s GPS)</h2>
     <div class="ctl">
-      <label for="stravaFile" style="display:block; min-height:0">Replace the selected rider's platform track (~30 s cadence) with a 1 s Strava export. Processed in your browser — the file never leaves your machine.</label>
+      <label for="stravaFile" style="display:block; min-height:0">Add a 1 s Strava export for the selected rider. It becomes the track used for the verdict; the platform track stays visible in slate for comparison. Processed in your browser — the file never leaves your machine.</label>
       <input type="file" id="stravaFile" accept=".gpx,.tcx" style="margin-top:6px; width:100%" disabled>
+      <div id="sourceSwitch" hidden>
+        <button type="button" id="srcPlatform">Platform track</button>
+        <button type="button" id="srcUploaded">Uploaded GPX</button>
+      </div>
+      <label id="showGhostWrap" hidden><input type="checkbox" id="showGhost" checked> Show the other track in slate</label>
       <div id="stravaStatus" class="note">Select a rider first.</div>
     </div>
   </details>
@@ -161,6 +170,10 @@
     <div class="legend">
       <span><i style="background:#8b0000; height:6px"></i>confirmed cut</span>
       <span><i style="background:#ffb74d; height:6px"></i>potential — check manually</span>
+    </div>
+    <div class="legend">
+      <span><i style="background:#444; height:6px"></i>official course</span>
+      <span id="ghostLegend" hidden><i style="background:#607d8b; height:6px"></i><span id="ghostLegendText">other track (slate)</span></span>
     </div>
   </details>
   </div>
@@ -245,6 +258,7 @@ L.tileLayer(window.VERIFIER_TILE_URL || "https://michal-fularz.github.io/coach-t
   attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
 const courseLayer = L.layerGroup().addTo(map);
+const ghostLayer = L.layerGroup().addTo(map);
 const cutsLayer = L.layerGroup().addTo(map);
 const riderLayer = L.layerGroup().addTo(map);
 const pointsLayer = L.layerGroup().addTo(map);
@@ -256,13 +270,32 @@ const CONF_ORDER = { confirmed: 0, probable: 1, uncertain: 2, artifact: 3 };
 // confirmed cuts stand out; everything else is light orange = potential, check manually
 const CONF_COLOR = { confirmed: "#8b0000", probable: "#ffb74d", uncertain: "#ffb74d", artifact: "#ffcc80" };
 
-// riders whose platform track was replaced by an uploaded file:
-// rider object -> { msg, warn } for the status line. Keyed by object
-// identity so badges and statuses survive event switches without
-// colliding across events that share name+bib.
+// riders with an uploaded GPX/TCX track: rider object -> { pts, msg, warn }
+// for the status line. Keyed by object identity so badges and statuses
+// survive event switches without colliding across events that share
+// name+bib. rider.points always stays the platform track; the upload
+// lives here and the active source picks which one drives the analysis.
 const uploaded = new WeakMap();
 // rider object -> original platform points, for untimed reconstruction
 const platformTracks = new WeakMap();
+// rider object -> active source ("platform" | "uploaded"); absent = platform
+const activeSource = new WeakMap();
+
+// The synthetic "Upload GPX here" rider (bib 0) has the course itself as
+// its platform track — a grey ghost of it would sit exactly on the course
+// line, so dual-track display is suppressed for it.
+function isSynthetic(rider) { return rider.bib === "0"; }
+function hasUpload(rider) { return !!uploaded.get(rider); }
+function sourceOf(rider) {
+  return hasUpload(rider) && activeSource.get(rider) === "uploaded" ? "uploaded" : "platform";
+}
+function pointsOf(rider, source) {
+  return source === "uploaded" ? uploaded.get(rider).pts : rider.points;
+}
+function otherSource(source) { return source === "uploaded" ? "platform" : "uploaded"; }
+function sourceLabel(source) {
+  return source === "uploaded" ? "Uploaded GPX" : "Platform track";
+}
 
 // parse a Strava export (GPX or TCX) into the app's point format
 // [lat, lng, ele, unix_ts, speed]. Exports of another athlete's activity
@@ -461,13 +494,14 @@ function applyUploadedTrack(file) {
       for (let i = 0; i < pts.length; i++) pts[i][3] = ts[i];
       reconstructNote = " Strava export had no timestamps — reconstructed from the platform track.";
     }
-    rider.points = pts;
-    cache.delete(rider);
+    uploaded.set(rider, { pts, msg: "", warn: false });
+    activeSource.set(rider, "uploaded");
+    cache.delete(riderKey(rider) + "|uploaded");
     const same = event === targetEvent;
     if (same) {
       const row = document.querySelector(`.rider[data-name="${CSS.escape(riderKey(rider))}"]`);
       if (row) {
-        row.querySelector(".bib").textContent = `#${rider.bib} · 1 s`;
+        row.querySelector(".bib").textContent = `#${rider.bib} · GPX`;
         const dot = row.querySelector(".dot");
         if (dot) dot.className = "dot none"; // stale verdict until re-analyzed
       }
@@ -475,24 +509,42 @@ function applyUploadedTrack(file) {
     const cad = medianCadence(pts);
     let msg = `${file.name}: ${pts.length} fixes, median cadence ` +
       (isFinite(cad) ? (cad < 10 ? cad.toFixed(1) : Math.round(cad)) + " s" : "n/a") +
-      `.` + reconstructNote + ` Platform track replaced — reload the page to restore it.`;
+      `.` + reconstructNote + ` Uploaded GPX is now the active track` +
+      (isSynthetic(rider) ? ` — reload the page to clear the upload.` : `; the platform track stays in slate — reload the page to clear the upload.`);
     let warn = cad > 2;
     if (cad > 2) msg += ` WARNING: not 1 s data — cut confidence stays limited.`;
     // only touch the live UI if this rider is still selected and the event unchanged
     if (same && currentRider === rider) {
       selectRider(rider);
-      const covP = 100 * cache.get(rider).cov.coveredArc / cum[cum.length - 1];
+      const covP = 100 * cache.get(riderKey(rider) + "|uploaded").cov.coveredArc / cum[cum.length - 1];
       if (covP < 50) { msg += ` WARNING: only ${covP.toFixed(0)}% course coverage — file may not be this rider.`; warn = true; }
       setStatus(msg, warn);
     }
-    uploaded.set(rider, { msg, warn });
+    uploaded.set(rider, { pts, msg, warn });
   }).catch(() => {
     if (event === targetEvent && currentRider === rider) setStatus(`Could not read ${file.name}.`, true);
   });
 }
 
 let event = null, cum = null;
+// analysis cache keyed by riderKey + "|" + source: { s, d, sm, cov, tol }
+// tol is the per-source Otsu threshold (null until first computed)
 let cache = new Map(), currentRider = null, TOL = 20;
+function cacheKey(rider, source) { return riderKey(rider) + "|" + source; }
+function entryOf(rider, source) {
+  const key = cacheKey(rider, source);
+  if (!cache.has(key)) {
+    const pts = pointsOf(rider, source);
+    const proj = projectTrack(pts);
+    cache.set(key, {
+      s: proj.s, d: proj.d,
+      sm: smoothDevs(proj.d),
+      cov: detectCuts(pts, proj),
+      tol: null,
+    });
+  }
+  return cache.get(key);
+}
 
 function courseCumulative() {
   cum = [0];
@@ -583,8 +635,8 @@ function segAt(s) { // course segment containing arc position s
 // optimal state sequence balances distance-to-course against progress
 // plausibility, so corner cuts appear as deliberate (penalized but chosen)
 // progress jumps instead of cascading greedy snaps. Returns {s, d, cover}.
-function projectTrack(rider) {
-  const pts = rider.points, course = event.course.points, M = course.length;
+function projectTrack(pts) {
+  const course = event.course.points, M = course.length;
   if (!pts.length) return { s: [], d: [], cover: new Uint8Array(M - 1) };
   const VMAX = 12;        // m/s — progress up to this implied speed is unpenalized
   const CAND_R = 150;     // m — max distance for a candidate projection
@@ -678,8 +730,8 @@ function projectTrack(rider) {
 }
 
 // find course sections no rider point was ever projected onto — corner cuts
-function detectCuts(rider, proj) {
-  const course = event.course.points, M = course.length, s = proj.s, pts = rider.points;
+function detectCuts(pts, proj) {
+  const course = event.course.points, M = course.length, s = proj.s;
   const n = s.length;
   const cuts = [];
   let coveredArc = 0;
@@ -767,8 +819,8 @@ function detectCuts(rider, proj) {
   return { cuts: cuts.sort((a, b) => CONF_ORDER[a.conf] - CONF_ORDER[b.conf] || b.depth - a.depth), coveredArc };
 }
 
-function analyze(rider, sm, T) {
-  const pts = rider.points, devs = sm, OFF = T, DM = driftMax(T);
+function analyze(pts, entry, T) {
+  const devs = entry.sm, OFF = T, DM = driftMax(T);
   let ridden = 0, offDist = 0, offTime = 0, driftDist = 0, maxDev = 0, maxDevI = 0;
   const segLen = new Array(pts.length - 1);
   for (let i = 0; i < pts.length - 1; i++) {
@@ -800,7 +852,7 @@ function analyze(rider, sm, T) {
     for (let i = a; i < b; i++) dist += segLen[i];
     for (let i = a; i <= b; i++) if (devs[i] > maxDev) maxDev = devs[i];
     return { dist, dur: pts[b][3] - pts[a][3], t0: pts[a][3],
-             maxDev, km: cache.get(rider).s[a], idx: a };
+             maxDev, km: entry.s[a], idx: a };
   }).sort((x, y) => y.dist - x.dist);
   return { ridden, offDist, offTime, driftDist, maxDev, maxDevAt: pts[maxDevI][3], excursions: exc, courseLen: cum[cum.length - 1] };
 }
@@ -815,7 +867,9 @@ legendControl.onAdd = () => {
     `<span><i style="background:#e65100"></i>far off</span>` +
     `<span><i style="background:#b71c1c"></i>way off</span></div>` +
     `<div class="legend"><span><i style="background:#8b0000; height:6px"></i>confirmed cut</span>` +
-    `<span><i style="background:#ffb74d; height:6px"></i>possible — check</span></div>`;
+    `<span><i style="background:#ffb74d; height:6px"></i>possible — check</span></div>` +
+    `<div class="legend"><span><i style="background:#444; height:6px"></i>official course</span>` +
+    `<span id="mapGhostLegend" hidden><i style="background:#607d8b; height:6px"></i><span id="mapGhostLegendText">other track (slate)</span></span></div>`;
   return div;
 };
 legendControl.addTo(map);
@@ -856,21 +910,21 @@ function flyToCut(c) {
   map.once("moveend", () => { if (cutsLayer.hasLayer(layer)) layer.openPopup(); });
 }
 
-function drawTrack(rider, sm) {
+function drawTrack(rider, pts, entry, tol) {
   riderLayer.clearLayers();
-  const pts = rider.points, devs = sm, s = cache.get(rider).s;
+  const devs = entry.sm;
   let runStart = 0;
   const flush = (end) => {
     if (end - runStart < 1) return;
     const start = runStart;   // capture: runStart is reassigned at the end
     const coords = [];
     for (let i = start; i <= end; i++) coords.push([pts[i][0], pts[i][1]]);
-    const seg = L.polyline(coords, { color: colorFor(devs[end], TOL), weight: 3.5, opacity: .95 });
+    const seg = L.polyline(coords, { color: colorFor(devs[end], tol), weight: 3.5, opacity: .95 });
     seg.on("click", e => {
       const i = Math.round((start + end) / 2);
       const p = pts[i];
       L.popup({ maxWidth: Math.min(320, Math.max(220, window.innerWidth * 0.85)) }).setLatLng(e.latlng).setContent(
-        `<b>${rider.name}</b><br>${fmtT(p[3])}<br>km ${((cache.get(rider).s[i]) / 1000).toFixed(1)} on course<br>` +
+        `<b>${rider.name}</b> (${sourceLabel(sourceOf(rider))})<br>${fmtT(p[3])}<br>km ${((entry.s[i]) / 1000).toFixed(1)} on course<br>` +
         `deviation: ${Math.round(devs[i])} m` +
         (p[4] != null ? `<br>speed: ${p[4]} km/h` : "")).openOn(map);
     });
@@ -878,60 +932,111 @@ function drawTrack(rider, sm) {
     runStart = end;
   };
   for (let i = 1; i < pts.length; i++) {
-    if (colorFor(devs[i], TOL) !== colorFor(devs[i - 1], TOL)) flush(i - 1);
+    if (colorFor(devs[i], tol) !== colorFor(devs[i - 1], tol)) flush(i - 1);
   }
   flush(pts.length - 1);
 }
 
+// The inactive track as a slate casing under the active line: where the
+// two coincide it peeks out as an outline; where they diverge (sparse
+// platform chords straight-lining curves vs dense uploaded fixes
+// following the road) the slate shows exactly the disagreement. Slate
+// blue-grey, not neutral grey — the official course is dark grey (#444),
+// and two greys on one map read as the same thing. Non-interactive —
+// clicks belong to the active track.
+const GHOST_COLOR = "#607d8b";
+function drawGhost(pts) {
+  ghostLayer.clearLayers();
+  if (!pts || pts.length < 2) return;
+  L.polyline(pts.map(p => [p[0], p[1]]),
+    { color: GHOST_COLOR, weight: 6, opacity: .55, interactive: false }).addTo(ghostLayer);
+}
+
 // True GPS fixes as dots, colored by deviation like the track line.
-// Shown only for sparse tracks (median cadence > 2 s, i.e. platform
-// ~30 s data): a 1 s upload has 10k+ fixes and dots would blob into
-// a solid line. The line between fixes is interpolation — the dots
-// are the actual evidence (chords straight-lining curves vs. fixes
-// following a road). Also hidden below zoom 14: at course-overview
-// zoom even 5 s fixes merge into a dotted smear; the toggle stays
-// the master switch and zooming back in restores the dots.
+// The line between fixes is interpolation — the dots are the actual
+// evidence (chords straight-lining curves vs. fixes following a road).
+// Platform dots (sparse, ~5 s) show from zoom 14; uploaded 1 s dots only
+// from zoom 18, where 1 s spacing (~5–10 m) is individually resolvable —
+// below that 10k+ fixes blob into a solid line. The toggle stays the
+// master switch; zooming back out hides the dots again. Coloring follows
+// each track's role: deviation colors when active, slate when it is the
+// ghost (colored dots on a slate line would read as belonging to the
+// active track). Entries are computed lazily for the inactive source.
 const POINTS_MIN_ZOOM = 14;
-function drawPoints(rider, sm) {
-  pointsLayer.clearLayers();
-  const toggle = document.getElementById("showPoints");
-  if (!toggle || !toggle.checked) return;
-  if (map.getZoom() < POINTS_MIN_ZOOM) return;
-  const pts = rider.points;
-  const cad = medianCadence(pts);
-  if (!isFinite(cad) || cad <= 2) return;
+const DENSE_POINTS_MIN_ZOOM = 18;
+// Whether the inactive track is shown as a slate ghost (line + dots):
+// needs an upload, a non-synthetic rider, and the show-ghost checkbox.
+// Shared by redraw() (line) and drawPoints() (dots) so the two never
+// disagree — ghost dots without a ghost line would read as belonging
+// to the active track.
+function ghostVisible(rider) {
+  const showGhostEl = document.getElementById("showGhost");
+  return hasUpload(rider) && !isSynthetic(rider) &&
+    (!showGhostEl || showGhostEl.checked);
+}
+function drawSourcePoints(rider, source, minZoom) {
+  if (map.getZoom() < minZoom) return;
+  const pts = pointsOf(rider, source);
+  if (!pts || !pts.length) return;
+  const entry = entryOf(rider, source);
+  const active = sourceOf(rider) === source;
+  // active dots use the live TOL (auto Otsu or manual slider, set by
+  // redraw()); ghost dots are slate regardless, so tol is unused there
   for (let i = 0; i < pts.length; i++) {
     L.circleMarker([pts[i][0], pts[i][1]], {
       radius: 3.5, color: "#fff", weight: 1.2,
-      fillColor: colorFor(sm[i], TOL), fillOpacity: 1,
+      fillColor: active ? colorFor(entry.sm[i], TOL) : GHOST_COLOR, fillOpacity: 1,
       interactive: false,
     }).addTo(pointsLayer);
   }
 }
+function drawPoints(rider) {
+  pointsLayer.clearLayers();
+  const toggle = document.getElementById("showPoints");
+  if (!toggle || !toggle.checked) return;
+  const active = sourceOf(rider);
+  const ghostOn = ghostVisible(rider);
+  // platform fixes: evidence of sparsity, most valuable exactly when the
+  // platform track is the slate ghost under a dense upload. Drawn when
+  // active, or as ghost dots when the ghost is visible.
+  const cad = medianCadence(rider.points);
+  if (isFinite(cad) && cad > 2 && (active === "platform" || ghostOn))
+    drawSourcePoints(rider, "platform", POINTS_MIN_ZOOM);
+  // uploaded fixes: only at very high zoom (see above). Drawn when
+  // active (including on the synthetic rider, whose platform track is
+  // the course itself), or as ghost dots when the ghost is visible.
+  if (hasUpload(rider) && (active === "uploaded" || ghostOn))
+    drawSourcePoints(rider, "uploaded", DENSE_POINTS_MIN_ZOOM);
+}
 
-function verdictFor(a, cov, cuts) {
+function verdictFor(a, cov, cuts, source, synthetic) {
   const confirmed = cuts.filter(c => c.conf === "confirmed");
   const potential = cuts.filter(c => c.conf !== "confirmed");
   const covPct = a.courseLen ? Math.round(100 * cov.coveredArc / a.courseLen) : 100;
+  const srcNote = source === "uploaded" ? " · based on uploaded GPX" : " · based on platform track";
   if (confirmed.length) {
     const total = Math.round(confirmed.reduce((s, c) => s + c.arc, 0));
     const where = confirmed.length === 1
       ? `at km ${(confirmed[0].km / 1000).toFixed(1)}`
       : `(${confirmed.length} sections)`;
     return { level: "bad", title: `${confirmed.length} confirmed cut${confirmed.length > 1 ? "s" : ""} ${where} — ${total} m skipped`,
-      sub: `Tap a section below to see it on the map.` };
+      sub: `Tap a section below to see it on the map.${srcNote}` };
   }
   if (potential.length) {
     return { level: "warn", title: `${potential.length} possible cut${potential.length > 1 ? "s" : ""} — check manually`,
-      sub: `Upload a 1 s Strava file for a definitive answer.` };
+      sub: (source === "uploaded"
+        ? (synthetic
+          ? `Dense fixes still leave this ambiguous — inspect the map.`
+          : `Dense fixes still leave this ambiguous — inspect the slate platform track.`)
+        : `Upload a 1 s Strava file for a definitive answer.`) + srcNote };
   }
   return { level: "ok", title: "No cuts detected",
-    sub: `${covPct}% of course ridden · ${fmtDur(a.offTime)} off course` };
+    sub: `${covPct}% of course ridden · ${fmtDur(a.offTime)} off course${srcNote}` };
 }
 
-function showStats(rider, a, cov, cuts) {
+function showStats(rider, pts, a, cov, cuts, source, tol) {
   const pct = a.ridden ? (100 * a.offDist / a.ridden).toFixed(1) : "0";
-  const v = verdictFor(a, cov, cuts);
+  const v = verdictFor(a, cov, cuts, source, isSynthetic(rider));
   const verdictEl = document.getElementById("verdict");
   verdictEl.className = v.level;
   verdictEl.innerHTML = `<div class="vtitle">${v.title}</div><div class="vsub">${v.sub}</div>`;
@@ -984,7 +1089,6 @@ function showStats(rider, a, cov, cuts) {
         `km ${(e.km / 1000).toFixed(1)} — ${Math.round(e.dist)} m off course`,
         `${fmtT(e.t0)} · ${fmtDur(e.dur)} · max ${Math.round(e.maxDev)} m away`,
         () => {
-          const pts = rider.points;
           if (pts[e.idx]) map.flyTo([pts[e.idx][0], pts[e.idx][1]], Math.max(map.getZoom(), 15));
         });
     }
@@ -997,14 +1101,14 @@ function showStats(rider, a, cov, cuts) {
     <table>
       <tr title="Course sections the rider skipped (see evidence above). Count and total skipped metres."><td>Sections cut</td><td class="cut">${cuts.length} (${Math.round(cuts.reduce((s, c) => s + c.arc, 0))} m skipped)</td></tr>
       <tr title="Distance ridden between the off-course threshold and the drift limit (max(50 m, 1.5× threshold)). GPS wobble and wide racing lines — explicitly NOT counted as off course."><td>Drift (within tolerance)</td><td style="color:#1b5e20">${Math.round(a.driftDist)} m</td></tr>
-      <tr title="Distance ridden farther than the drift limit from the course, and its share of total ridden distance. The main off-course measure."><td>Off course (&ge;${Math.round(driftMax(TOL))} m)</td><td class="off">${Math.round(a.offDist)} m (${pct}%)</td></tr>
+      <tr title="Distance ridden farther than the drift limit from the course, and its share of total ridden distance. The main off-course measure."><td>Off course (&ge;${Math.round(driftMax(tol))} m)</td><td class="off">${Math.round(a.offDist)} m (${pct}%)</td></tr>
       <tr title="Time spent beyond the drift limit while moving (implied speed above 0.5 m/s). Standing around before the start or after the finish is excluded."><td>Time off course</td><td class="off">${fmtDur(a.offTime)}</td></tr>
       <tr title="Largest single smoothed deviation from the course and when it occurred. One noisy GPS point can dominate this — prefer the excursion list above."><td>Max deviation</td><td>${Math.round(a.maxDev)} m at ${fmtT(a.maxDevAt)}</td></tr>
     </table>`;
 }
 
 function riderDot(rider) {
-  const entry = cache.get(rider);
+  const entry = cache.get(cacheKey(rider, sourceOf(rider)));
   if (!entry) return "none";
   const cuts = entry.cov.cuts;
   if (cuts.some(c => c.conf === "confirmed")) return "bad";
@@ -1025,17 +1129,62 @@ function riderDotByKey(key) {
 
 function redraw() {
   if (!currentRider) return;
-  const entry = cache.get(currentRider);
-  if (document.getElementById("autoT").checked) {
-    TOL = otsu(entry.sm);
+  const rider = currentRider;
+  const source = sourceOf(rider);
+  const entry = entryOf(rider, source);
+  const auto = document.getElementById("autoT").checked;
+  if (auto) {
+    if (entry.tol == null) entry.tol = otsu(entry.sm);
+    TOL = entry.tol;
     document.getElementById("tol").value = TOL;
     document.getElementById("tolVal").textContent = TOL + " m (auto)";
+  } else {
+    TOL = +document.getElementById("tol").value;
   }
-  drawTrack(currentRider, entry.sm);
-  drawPoints(currentRider, entry.sm);
+  const pts = pointsOf(rider, source);
+  // ghost: the other track in slate (see ghostVisible)
+  const ghostOn = ghostVisible(rider);
+  drawGhost(ghostOn ? pointsOf(rider, otherSource(source)) : null);
+  const ghostText = sourceLabel(otherSource(source)) + " (slate)";
+  const gl = document.getElementById("ghostLegend");
+  if (gl) {
+    gl.hidden = !ghostOn;
+    const gt = document.getElementById("ghostLegendText");
+    if (gt) gt.textContent = ghostText;
+  }
+  const mgl = document.getElementById("mapGhostLegend");
+  if (mgl) {
+    mgl.hidden = !ghostOn;
+    const mgt = document.getElementById("mapGhostLegendText");
+    if (mgt) mgt.textContent = ghostText;
+  }
+  drawTrack(rider, pts, entry, TOL);
+  drawPoints(rider);
   drawCuts(entry.cov.cuts);
-  showStats(currentRider, analyze(currentRider, entry.sm, TOL), entry.cov, entry.cov.cuts);
+  showStats(rider, pts, analyze(pts, entry, TOL), entry.cov, entry.cov.cuts, source, TOL);
   refreshRiderDots();
+  refreshSourceSwitch();
+}
+
+function refreshSourceSwitch() {
+  const rider = currentRider;
+  const sw = document.getElementById("sourceSwitch");
+  const wrap = document.getElementById("showGhostWrap");
+  const show = !!rider && hasUpload(rider) && !isSynthetic(rider);
+  if (sw) sw.hidden = !show;
+  if (wrap) wrap.hidden = !show;
+  if (!show || !rider) return;
+  const source = sourceOf(rider);
+  const bp = document.getElementById("srcPlatform");
+  const bu = document.getElementById("srcUploaded");
+  if (bp) bp.classList.toggle("active", source === "platform");
+  if (bu) bu.classList.toggle("active", source === "uploaded");
+}
+
+function setActiveSource(source) {
+  if (!currentRider || !hasUpload(currentRider)) return;
+  activeSource.set(currentRider, source);
+  redraw();
 }
 
 function selectRider(rider) {
@@ -1048,16 +1197,9 @@ function selectRider(rider) {
   if (tog) { tog.hidden = false; tog.textContent = `${rider.name} (#${rider.bib}) — Change rider`; }
   document.getElementById("stravaFile").disabled = false;
   const up = uploaded.get(rider);
-  if (up) setStatus(up.msg, up.warn);
+  if (up && up.msg) setStatus(up.msg, up.warn);
   else setStatus(`Upload a GPX/TCX export for ${rider.name} (file stays local).`);
-  if (!cache.has(rider)) {
-    const proj = projectTrack(rider);
-    cache.set(rider, {
-      s: proj.s, d: proj.d,
-      sm: smoothDevs(proj.d),
-      cov: detectCuts(rider, proj),
-    });
-  }
+  entryOf(rider, sourceOf(rider));
   redraw();
 }
 
@@ -1222,11 +1364,17 @@ function init() {
   };
   const showPts = document.getElementById("showPoints");
   if (showPts) showPts.onchange = () => {
-    if (currentRider) drawPoints(currentRider, cache.get(currentRider).sm);
+    if (currentRider) drawPoints(currentRider);
   };
   map.on("zoomend", () => {
-    if (currentRider) drawPoints(currentRider, cache.get(currentRider).sm);
+    if (currentRider) drawPoints(currentRider);
   });
+  const srcP = document.getElementById("srcPlatform");
+  if (srcP) srcP.onclick = () => setActiveSource("platform");
+  const srcU = document.getElementById("srcUploaded");
+  if (srcU) srcU.onclick = () => setActiveSource("uploaded");
+  const showGhost = document.getElementById("showGhost");
+  if (showGhost) showGhost.onchange = () => redraw();
   // preload the default event in the background; stage 1 stays up
   // until the user explicitly picks an event
   selectEvent(visibleEventNames()[0], { hideStage: false });
@@ -1247,7 +1395,7 @@ function loadEvent(e, roads) {
       const div = document.createElement("div");
       div.className = "rider";
       div.dataset.name = riderKey(r);
-      div.innerHTML = `<span class="dot none"></span><span class="rname">${r.name}</span><span class="bib">#${r.bib}${uploaded.get(r) ? " · 1 s" : ""}</span>`;
+      div.innerHTML = `<span class="dot none"></span><span class="rname">${r.name}</span><span class="bib">#${r.bib}${uploaded.get(r) ? " · GPX" : ""}</span>`;
       div.onclick = () => selectRider(r);
       box.appendChild(div);
     });
@@ -1267,7 +1415,8 @@ function loadEvent(e, roads) {
   document.getElementById("stravaFile").disabled = true;
   document.getElementById("stravaFile").value = "";
   setStatus("Select a rider first.");
-  riderLayer.clearLayers(); cutsLayer.clearLayers(); cutLayers.clear(); pointsLayer.clearLayers();
+  riderLayer.clearLayers(); ghostLayer.clearLayers(); cutsLayer.clearLayers(); cutLayers.clear(); pointsLayer.clearLayers();
+  refreshSourceSwitch();
 }
 
 init();
