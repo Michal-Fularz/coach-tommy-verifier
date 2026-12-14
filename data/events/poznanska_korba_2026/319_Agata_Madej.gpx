@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="sledzgps-export" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>319 Agata Madej</name>
+    <trkseg>
+      <trkpt lat='52.251112' lon='17.077126'><ele>84</ele><time>2026-06-20T06:21:26Z</time></trkpt>
+      <trkpt lat='52.251075' lon='17.076904'><ele>74</ele><time>2026-06-20T06:22:48Z</time></trkpt>
+      <trkpt lat='52.251075' lon='17.076904'><ele>74</ele><time>2026-06-20T06:23:17Z</time></trkpt>
+      <trkpt lat='52.251075' lon='17.076904'><ele>74</ele><time>2026-06-20T06:23:47Z</time></trkpt>
+      <trkpt lat='52.251075' lon='17.076904'><ele>74</ele><time>2026-06-20T06:24:17Z</time></trkpt>
+      <trkpt lat='52.251075' lon='17.076904'><ele>74</ele><time>2026-06-20T06:24:47Z</time></trkpt>
+      <trkpt lat='52.251075' lon='17.076904'><ele>74</ele><time>2026-06-20T06:25:17Z</time></trkpt>
+      <trkpt lat='52.251075' lon='17.076904'><ele>74</ele><time>2026-06-20T06:25:47Z</time></trkpt>
+      <trkpt lat='52.251075' lon='17.076904'><ele>74</ele><time>2026-06-20T06:26:17Z</time></trkpt>
+      <trkpt lat='52.251075' lon='17.076904'><ele>74</ele><time>2026-06-20T06:26:47Z</time></trkpt>
+      <trkpt lat='52.251075' lon='17.076904'><ele>74</ele><time>2026-06-20T06:27:17Z</time></trkpt>
+      <trkpt lat='52.251038' lon='17.076991'><ele>60</ele><time>2026-06-20T06:27:47Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

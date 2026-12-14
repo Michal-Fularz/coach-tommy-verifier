@@ -24,7 +24,10 @@ For a sledzkropki event page (`https://sledzkropki.pl/events/view/<alias>`):
    - **v2:** `https://api.sledzkropki.pl/events/<alias>/v2/manifest.json`
    - **v1 legacy:** `https://api.sledzkropki.pl/events/<alias>/manifest.json`
 3. The course route is at `https://sledzkropki.pl/files/gpx/<route>` (the
-   page's inline `getRoute(...)` call shows the exact path).
+   page's inline `getRoute(...)` call shows the exact path). Use the
+   `route` string verbatim: some course filenames are NFD-normalized on
+   the server (Poznańska Korba 2025/2026) and the NFC form returns
+   HTTP 403 — NFD-normalize before quoting if you rebuild the name.
 
 ## Provider: sledzkropki.pl (sledzgps)
 

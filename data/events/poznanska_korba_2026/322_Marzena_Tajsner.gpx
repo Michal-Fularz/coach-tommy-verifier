@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="sledzgps-export" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>322 Marzena Tajsner</name>
+    <trkseg>
+      <trkpt lat='52.251064' lon='17.077192'><ele>89</ele><time>2026-06-20T06:22:07Z</time></trkpt>
+      <trkpt lat='52.251205' lon='17.077014'><ele>72</ele><time>2026-06-20T06:23:22Z</time></trkpt>
+      <trkpt lat='52.251205' lon='17.077014'><ele>72</ele><time>2026-06-20T06:23:52Z</time></trkpt>
+      <trkpt lat='52.251205' lon='17.077014'><ele>72</ele><time>2026-06-20T06:24:22Z</time></trkpt>
+      <trkpt lat='52.251205' lon='17.077014'><ele>72</ele><time>2026-06-20T06:24:52Z</time></trkpt>
+      <trkpt lat='52.251205' lon='17.077014'><ele>72</ele><time>2026-06-20T06:25:22Z</time></trkpt>
+      <trkpt lat='52.251205' lon='17.077014'><ele>72</ele><time>2026-06-20T06:25:52Z</time></trkpt>
+      <trkpt lat='52.251205' lon='17.077014'><ele>72</ele><time>2026-06-20T06:26:22Z</time></trkpt>
+      <trkpt lat='52.251205' lon='17.077014'><ele>72</ele><time>2026-06-20T06:26:52Z</time></trkpt>
+      <trkpt lat='52.251205' lon='17.077014'><ele>72</ele><time>2026-06-20T06:27:22Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

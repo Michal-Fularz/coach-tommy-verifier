@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="sledzgps-export" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>320 Jarosław Wasiak</name>
+    <trkseg>
+      <trkpt lat='52.251' lon='17.077272'><ele>89</ele><time>2026-06-20T06:21:42Z</time></trkpt>
+      <trkpt lat='52.251136' lon='17.077049'><ele>80</ele><time>2026-06-20T06:23:01Z</time></trkpt>
+      <trkpt lat='52.251136' lon='17.077049'><ele>80</ele><time>2026-06-20T06:23:31Z</time></trkpt>
+      <trkpt lat='52.251136' lon='17.077049'><ele>80</ele><time>2026-06-20T06:24:01Z</time></trkpt>
+      <trkpt lat='52.251136' lon='17.077049'><ele>80</ele><time>2026-06-20T06:24:31Z</time></trkpt>
+      <trkpt lat='52.251136' lon='17.077049'><ele>80</ele><time>2026-06-20T06:25:01Z</time></trkpt>
+      <trkpt lat='52.251136' lon='17.077049'><ele>80</ele><time>2026-06-20T06:25:31Z</time></trkpt>
+      <trkpt lat='52.251136' lon='17.077049'><ele>80</ele><time>2026-06-20T06:26:01Z</time></trkpt>
+      <trkpt lat='52.251136' lon='17.077049'><ele>80</ele><time>2026-06-20T06:26:31Z</time></trkpt>
+      <trkpt lat='52.251136' lon='17.077049'><ele>80</ele><time>2026-06-20T06:27:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

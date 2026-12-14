@@ -98,7 +98,7 @@ async function until(fn, ms = 5000) {
 const state = sb => vm.runInContext('({ event, roadGrid })', sb);
 // published manifest excludes LOCAL_ONLY_EVENTS (zimowy_szwung_2026_100/150):
 // their bundles stay in the repo for local use but are not listed online
-const NAMES = ['zimowy_szwung_2026_50', 'grasuj_4_2026', 'zimowy_szwung_2024_150', 'zimowy_szwung_2024_100', 'zimowy_szwung_2024_50', 'zimowy_szwung_2025_50', 'zimowy_szwung_2025_100', 'brevet_niepodleglosci_2026_108', 'pyra_trail_2026_150km', 'pyra_trail_2026_300km', 'poznanska_korba_2024', 'poznanska_korba_2023'];
+const NAMES = ['zimowy_szwung_2026_50', 'grasuj_4_2026', 'zimowy_szwung_2024_150', 'zimowy_szwung_2024_100', 'zimowy_szwung_2024_50', 'zimowy_szwung_2025_50', 'zimowy_szwung_2025_100', 'brevet_niepodleglosci_2026_108', 'pyra_trail_2026_150km', 'pyra_trail_2026_300km', 'poznanska_korba_2024', 'poznanska_korba_2023', 'poznanska_korba_2025', 'poznanska_korba_2026'];
 const roadsOf = (sb, name) => sb.injected[`data/app/${name}.roads.js`]?.roads ?? [];
 
 test('manifest is loaded statically and default event auto-loads', async () => {
