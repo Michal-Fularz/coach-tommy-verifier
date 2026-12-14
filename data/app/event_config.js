@@ -12,4 +12,5 @@ window.VERIFIER_EVENT_DEFAULTS = [
   "zimowy_szwung_2024_50",
   "zimowy_szwung_2025_50",
   "zimowy_szwung_2025_100",
+  "brevet_niepodleglosci_2026_108",
 ];
