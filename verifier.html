@@ -251,11 +251,16 @@ function otsu(devs) {
 
 const map = L.map("map", { preferCanvas: true, zoomControl: false });
 L.control.zoom({ position: "bottomright" }).addTo(map);
-// tiles live in the coach-tommy-tiles repo served by its own GitHub Pages;
-// VERIFIER_TILE_URL (e.g. set from a local file) overrides for offline use
-L.tileLayer(window.VERIFIER_TILE_URL || "https://michal-fularz.github.io/coach-tommy-tiles/tiles/{z}/{x}/{y}.png", {
-  minZoom: 10, maxNativeZoom: 16, maxZoom: 18,
-  attribution: "&copy; OpenStreetMap contributors"
+// basemap: CARTO raster tiles (free non-commercial keys, domain-restricted;
+// see AGENTS.md). Prod key for michal-fularz.github.io, dev key for
+// localhost/127.0.0.1 — picked by hostname so local dev over http works.
+// VERIFIER_TILE_URL (e.g. set from a local file) overrides for offline use.
+const CARTO_KEY = (typeof location !== "undefined" && (location.hostname === "localhost" || location.hostname === "127.0.0.1"))
+  ? "cb1_5qaa_2_c1e7a9ddce949669a452377c"
+  : "cb1_5qaa_1_a7526b9470b5b46f12f31d3f";
+L.tileLayer(window.VERIFIER_TILE_URL || "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=" + CARTO_KEY, {
+  minZoom: 10, maxNativeZoom: 16, maxZoom: 18, subdomains: "abcd",
+  attribution: "&copy; OpenStreetMap contributors &copy; CARTO"
 }).addTo(map);
 const courseLayer = L.layerGroup().addTo(map);
 const ghostLayer = L.layerGroup().addTo(map);

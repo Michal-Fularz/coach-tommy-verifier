@@ -1,12 +1,13 @@
 ---
 name: ct-add-race
-description: Load this skill when adding a new race/event to coach-tommy-verifier — new event data bundle, corridor roads, corridor tiles, tiles-repo sync, PR flow.
+description: Load this skill when adding a new race/event to coach-tommy-verifier — new event data bundle, corridor roads, PR flow. (Basemap tiles are CARTO live; no tile download/sync step.)
 ---
 
 # Add a new race to Coach Tommy Verifier
 
 End-to-end procedure for adding one race. Work in the verifier repo (this
-repo); tiles ship from the sibling repo `../coach-tommy-tiles` ("tiles repo").
+repo) only — the basemap is CARTO live tiles (see step 3); there is no
+tiles repo to sync anymore.
 
 ## 0. Prerequisites
 
@@ -62,33 +63,22 @@ python3 download_roads.py data/events/<event>
   with mirrors; if it still fails, wait a minute and re-run. One event per
   invocation.
 
-## 3. Tiles (OSM, all events)
+## 3. Tiles — nothing to do for the online site
 
-```
-python3 download_tiles.py
-```
-- Idempotent corridor tiling (every tile within ~2 km of any course/rider
-  point, zooms 10–16) for every event in `data/app/events.js`; downloads only
-  missing tiles into `tiles/` (gitignored working data). Takes a while — run
-  in background and poll.
-- Sync to the tiles repo **add-only** for event PRs:
-
-```
-rsync -a tiles/ ../coach-tommy-tiles/tiles/
-cd ../coach-tommy-tiles && git checkout -b tiles-<event> && git add -A
-git commit -m "tiles: <event> corridor" && git push -u origin tiles-<event>
-```
-
-  Do NOT use `--delete` in an event PR: the tiles repo's `main` legitimately
-  keeps tiles for committed-but-hidden events, and a strict mirror would
-  delete thousands of out-of-scope files. Deleting tiles is a deliberate
-  cleanup — its own PR, only after checking the tiles are outside every
-  bundled event's corridor.
-
-- The tiles repo lands changes via feature branch + PR (per its README);
-  merging to its `main` triggers the Pages deploy. Tile URLs can 404 for a
-  few minutes while the CDN propagates — spot-check one new tile URL before
-  concluding.
+- The basemap is **CARTO Basemaps live tiles** (`verifier.html`, free
+  non-commercial key, domain-restricted). Adding an event needs **no tile
+  download and no tiles-repo sync** — the old `coach-tommy-tiles` repo is
+  retired (kept for history; the page no longer loads from it).
+- `python3 download_tiles.py` only refreshes the local offline `tiles/`
+  copy (gitignored working data), used via the `VERIFIER_TILE_URL`
+  override in `verifier.html`. Run it only when you need offline tiles.
+- **Tile ban (see AGENTS.md):** never bulk-download from
+  `tile.openstreetmap.org` — this machine's public IP is blocked there
+  (HTTP 200 placeholder tiles). `download_tiles.py` fetches from the
+  `tile.openstreetmap.de` mirror first (`.org` only as fallback) and
+  validates tile content (rejects known placeholder MD5s, retries on the
+  next mirror). The existing `tiles/` corpus is clean — do not
+  re-download it.
 
 ## 4. Verify
 
@@ -114,7 +104,7 @@ node checks/reconstruct.test.mjs                # matching; 3 expected skips
 
 - Event bundles and roads are committed data: the hosted Pages site needs no
   build, so regenerated bundles must be committed, not left local. Tiles
-  never enter the verifier repo — they live only in coach-tommy-tiles plus
-  the local gitignored `tiles/` working dir.
+  never enter the verifier repo — the online basemap is CARTO live tiles;
+  the local gitignored `tiles/` dir is offline-only working data.
 - If a roads bundle shrinks a lot (e.g. after a corridor change), check the
   way-count assertions in `checks/load.test.mjs` and adjust if needed.

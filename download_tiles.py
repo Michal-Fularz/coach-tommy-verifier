@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
 """Download map tiles covering the event corridors into tiles/ for offline use.
 
-Uses OpenStreetMap raster tiles. For each event in data/app/ every tile whose
-area comes within ~2 km of any course or rider point is downloaded (corridor
-tiling), instead of the event's padded bounding box — a long wandering course
-no longer tiles mostly-empty land around it. Native zooms 10-16
-(verifier.html sets maxNativeZoom 16 and upscales tiles up to maxZoom 18).
-Idempotent: existing files are skipped. Rate-limited with sleeps.
+Offline only: the online verifier loads CARTO Basemaps live tiles, so this
+script just refreshes the local tiles/ copy used via VERIFIER_TILE_URL.
+For each event in data/app/ every tile whose area comes within ~2 km of any
+course or rider point is downloaded (corridor tiling), instead of the
+event's padded bounding box — a long wandering course no longer tiles
+mostly-empty land around it. Native zooms 10-16 (verifier.html sets
+maxNativeZoom 16 and upscales tiles up to maxZoom 18). Idempotent: existing
+files are skipped. Rate-limited with sleeps.
 
-tiles/ is working data (gitignored here); the shipped copy lives in the
-coach-tommy-tiles repo. Usage: python3 download_tiles.py
+Tile sources (see AGENTS.md tile ban): tile.openstreetmap.de first,
+tile.openstreetmap.org only as fallback — this machine's public IP is
+blocked by tile.openstreetmap.org, which answers HTTP 200 with placeholder
+tiles. Downloaded content is validated by MD5 against the known
+placeholder hashes; a placeholder is rejected and the next mirror is tried.
+Usage: python3 download_tiles.py
 """
+import hashlib
 import json
 import math
 import sys
@@ -19,7 +26,19 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+# .de mirror first: tile.openstreetmap.org blocks this machine's IP and
+# serves HTTP 200 placeholder tiles (see AGENTS.md). .org stays as fallback.
+TEMPLATES = [
+    "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
+    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+]
+# Known OSMF block-placeholder tiles (6,725 B beige / 6,672 B). A 200 with
+# one of these hashes is a block page, not a map tile — never write it.
+PLACEHOLDER_MD5S = {
+    "8e8d1ff492c2bdae445a83ccdb8e449f",
+    "3639655accb2d683226aef3023f7496f",
+}
+USER_AGENT = "coach-tommy-verifier/1.0 (+https://github.com/Michal-Fularz/coach-tommy-verifier)"
 ZMIN, ZMAX = 10, 16
 CORRIDOR_KM = 2.0
 POINT_GRID = 0.002  # deg, ~220 m — grid for deduplicating track points
@@ -88,20 +107,30 @@ def corridor_tiles(points, z):
     return tiles
 
 
-def download(url, f):
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "coach-tommy-verifier/1.0 (personal tool)"},
-    )
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                f.write_bytes(r.read())
-            return True
-        except Exception as e:
-            if attempt == 2:
-                print(f"  ! {url}: {e}", file=sys.stderr)
-            time.sleep(1.5 * (attempt + 1))
+def download(z, x, y, f):
+    """Fetch one tile, trying each mirror in order.
+
+    Content is validated before writing: a known placeholder MD5 (the
+    tile.openstreetmap.org block page) is rejected and the next mirror is
+    tried — HTTP 200 alone proves nothing. Returns True on success.
+    """
+    for template in TEMPLATES:
+        url = template.format(z=z, x=x, y=y)
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    data = r.read()
+                if hashlib.md5(data).hexdigest() in PLACEHOLDER_MD5S:
+                    print(f"  ! {url}: placeholder tile (blocked), trying next mirror",
+                          file=sys.stderr)
+                    break
+                f.write_bytes(data)
+                return True
+            except Exception as e:
+                if attempt == 2:
+                    print(f"  ! {url}: {e}", file=sys.stderr)
+                time.sleep(1.5 * (attempt + 1))
     return False
 
 
@@ -123,7 +152,7 @@ def main():
                 if f.exists():
                     continue
                 dest.mkdir(parents=True, exist_ok=True)
-                if download(TEMPLATE.format(z=z, x=x, y=y), f):
+                if download(z, x, y, f):
                     n += 1
                     total += 1
                 time.sleep(0.15)

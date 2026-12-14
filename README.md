@@ -6,7 +6,7 @@
 
 Single-page tool for verifying rider GPS tracks against the official course of
 a bike race (built for Zimowy Szwung 2026, 50 km). It overlays each rider's
-track on the official route over locally cached map tiles, colors deviations,
+track on the official route over a live basemap, colors deviations,
 and detects **corner cuts** with a confidence classification.
 
 ## Usage
@@ -15,9 +15,9 @@ No server or build step — just open `verifier.html` in a browser
 (`index.html` redirects there; the Coach Tommy hub lives at
 <https://michal-fularz.github.io/coach-tommy/>). Course data and OSM roads are loaded
 locally from the per-event bundles in `data/app/` (only the selected
-event is fetched); map tiles come from the separate
-[coach-tommy-tiles](https://github.com/Michal-Fularz/coach-tommy-tiles)
-Pages site, so the map needs internet.
+event is fetched); map tiles are fetched live from CARTO Basemaps
+(free non-commercial key), so the map needs internet. For offline use,
+point `VERIFIER_TILE_URL` at a local `tiles/` copy.
 
 Pick an event, then select a rider in the sidebar. The map shows the official
 course (dark line), the rider's track, and any skipped course sections. The
