@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="sledzgps-export" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>324 Piotr Wadówka</name>
+    <trkseg>
+      <trkpt lat='52.251012' lon='17.077195'><ele>88</ele><time>2026-06-20T06:22:22Z</time></trkpt>
+      <trkpt lat='52.250974' lon='17.077108'><ele>74</ele><time>2026-06-20T06:23:07Z</time></trkpt>
+      <trkpt lat='52.250974' lon='17.077108'><ele>74</ele><time>2026-06-20T06:23:35Z</time></trkpt>
+      <trkpt lat='52.250974' lon='17.077108'><ele>74</ele><time>2026-06-20T06:24:04Z</time></trkpt>
+      <trkpt lat='52.250974' lon='17.077108'><ele>74</ele><time>2026-06-20T06:24:34Z</time></trkpt>
+      <trkpt lat='52.250974' lon='17.077108'><ele>74</ele><time>2026-06-20T06:25:04Z</time></trkpt>
+      <trkpt lat='52.250974' lon='17.077108'><ele>74</ele><time>2026-06-20T06:25:34Z</time></trkpt>
+      <trkpt lat='52.250974' lon='17.077108'><ele>74</ele><time>2026-06-20T06:26:04Z</time></trkpt>
+      <trkpt lat='52.250974' lon='17.077108'><ele>74</ele><time>2026-06-20T06:26:34Z</time></trkpt>
+      <trkpt lat='52.250974' lon='17.077108'><ele>74</ele><time>2026-06-20T06:27:04Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

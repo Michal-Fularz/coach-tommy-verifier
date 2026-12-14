@@ -17,4 +17,6 @@ window.VERIFIER_EVENT_DEFAULTS = [
   "pyra_trail_2026_300km",
   "poznanska_korba_2024",
   "poznanska_korba_2023",
+  "poznanska_korba_2025",
+  "poznanska_korba_2026",
 ];
