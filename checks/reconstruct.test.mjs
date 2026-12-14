@@ -40,8 +40,9 @@ const SEEDS = [1, 2, 3];
 // Poznańska Korba 2023/2024 trackers report every ~60 s (vs ~30 s for the
 // other events) with frequent multi-minute gaps; subsampling every 2nd fix
 // leaves a 120 s-spaced upload whose reconstruction error around gaps
-// exceeds the p95 < 30 s gate below. The gate was calibrated on denser
-// cadences, so these two events are excluded until it becomes cadence-aware.
+// exceeds the p95 < 30 s gate below (and 3 riders trip the rejection /
+// median gates outright). The gates were calibrated on denser cadences, so
+// these two events are excluded until they become cadence-aware.
 const SKIP_EVENTS = new Set(['poznanska_korba_2023', 'poznanska_korba_2024']);
 
 let allOk = true;
