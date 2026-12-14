@@ -15,4 +15,6 @@ window.VERIFIER_EVENT_DEFAULTS = [
   "brevet_niepodleglosci_2026_108",
   "pyra_trail_2026_150km",
   "pyra_trail_2026_300km",
+  "poznanska_korba_2024",
+  "poznanska_korba_2023",
 ];
