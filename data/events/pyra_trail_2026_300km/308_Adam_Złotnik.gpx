@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="sledzgps-export" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>308 Adam Złotnik</name>
+    <trkseg>
+      <trkpt lat='52.629395' lon='16.102177'><ele>52</ele><time>2026-04-18T04:30:49Z</time></trkpt>
+      <trkpt lat='52.629395' lon='16.102177'><ele>52</ele><time>2026-04-18T04:31:46Z</time></trkpt>
+      <trkpt lat='52.629395' lon='16.102177'><ele>52</ele><time>2026-04-18T04:32:47Z</time></trkpt>
+      <trkpt lat='52.629395' lon='16.102177'><ele>52</ele><time>2026-04-18T04:33:48Z</time></trkpt>
+      <trkpt lat='52.629395' lon='16.102177'><ele>52</ele><time>2026-04-18T04:34:49Z</time></trkpt>
+      <trkpt lat='52.629395' lon='16.102177'><ele>52</ele><time>2026-04-18T04:35:47Z</time></trkpt>
+      <trkpt lat='52.629395' lon='16.102177'><ele>52</ele><time>2026-04-18T04:36:48Z</time></trkpt>
+      <trkpt lat='52.629395' lon='16.102177'><ele>52</ele><time>2026-04-18T04:37:49Z</time></trkpt>
+      <trkpt lat='52.629395' lon='16.102177'><ele>52</ele><time>2026-04-18T04:38:50Z</time></trkpt>
+      <trkpt lat='52.629395' lon='16.102177'><ele>52</ele><time>2026-04-18T04:39:47Z</time></trkpt>
+      <trkpt lat='52.629406' lon='16.102184'><ele>52</ele><time>2026-04-18T04:40:48Z</time></trkpt>
+      <trkpt lat='52.629406' lon='16.102184'><ele>52</ele><time>2026-04-18T04:41:46Z</time></trkpt>
+      <trkpt lat='52.629408' lon='16.102187'><ele>52</ele><time>2026-04-18T04:42:48Z</time></trkpt>
+      <trkpt lat='52.62941' lon='16.102189'><ele>52</ele><time>2026-04-18T04:43:49Z</time></trkpt>
+      <trkpt lat='52.62941' lon='16.102189'><ele>52</ele><time>2026-04-18T04:44:47Z</time></trkpt>
+      <trkpt lat='52.629411' lon='16.10219'><ele>52</ele><time>2026-04-18T04:45:48Z</time></trkpt>
+      <trkpt lat='52.629411' lon='16.102186'><ele>52</ele><time>2026-04-18T04:46:49Z</time></trkpt>
+      <trkpt lat='52.629411' lon='16.102186'><ele>52</ele><time>2026-04-18T04:47:47Z</time></trkpt>
+      <trkpt lat='52.629412' lon='16.102187'><ele>52</ele><time>2026-04-18T04:48:48Z</time></trkpt>
+      <trkpt lat='52.629412' lon='16.102187'><ele>52</ele><time>2026-04-18T04:49:46Z</time></trkpt>
+      <trkpt lat='52.629409' lon='16.102194'><ele>52</ele><time>2026-04-18T04:50:48Z</time></trkpt>
+      <trkpt lat='52.62947' lon='16.101873'><ele>45</ele><time>2026-04-18T04:51:49Z</time></trkpt>
+      <trkpt lat='52.628629' lon='16.101755'><ele>48</ele><time>2026-04-18T04:52:46Z</time></trkpt>
+      <trkpt lat='52.62835' lon='16.101883'><ele>42</ele><time>2026-04-18T04:53:47Z</time></trkpt>
+      <trkpt lat='52.628569' lon='16.101873'><ele>41</ele><time>2026-04-18T04:54:48Z</time></trkpt>
+      <trkpt lat='52.628297' lon='16.101766'><ele>42</ele><time>2026-04-18T04:55:47Z</time></trkpt>
+      <trkpt lat='52.628306' lon='16.101916'><ele>57</ele><time>2026-04-18T04:56:46Z</time></trkpt>
+      <trkpt lat='52.628381' lon='16.1018'><ele>49</ele><time>2026-04-18T04:57:48Z</time></trkpt>
+      <trkpt lat='52.628367' lon='16.101983'><ele>59</ele><time>2026-04-18T04:58:47Z</time></trkpt>
+      <trkpt lat='52.628332' lon='16.101804'><ele>56</ele><time>2026-04-18T04:59:48Z</time></trkpt>
+      <trkpt lat='52.628353' lon='16.101805'><ele>53</ele><time>2026-04-18T05:00:49Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

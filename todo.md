@@ -1,12 +1,24 @@
 # Todo
 
+Event-download pipeline polish (future events should not need manual
+copy-paste):
+
+- [ ] Parameterize the sledzkropki downloader: one script taking
+  `--alias` (and auto-detecting the v1 legacy layout vs v2, incl. the
+  lt/lg/t field names) instead of a copy-pasted `export_tracks.py` per
+  event with hardcoded alias/event-id.
+- [ ] Document the full add-an-event runbook in one place
+  (export → build_data → roads), including how to find a new
+  event's alias/event-id on sledzkropki.pl. (Tiles step is gone: CARTO
+  live basemap; see `.agents/skills/ct-add-race/SKILL.md` step 3.)
+
 Deferred — future options, not needed:
 
-- [ ] Consider moving tiles from the `coach-tommy-tiles` repo to GitHub
-  Release assets (option B): a deploy workflow downloads the tiles zip from
-  a Release and assembles the site. Removes tiles from git entirely
-  (releases don't count toward repo size), at the cost of a small
-  create/update step for the artifact.
-- [ ] Remove `tiles/` from this repo's git history once the tiles repo is
-  the only source (history rewrite, e.g. `git filter-repo`) to reclaim the
-  ~115 MB still stored in past commits.
+- [ ] Basemap without a provider key (alternative to CARTO live tiles):
+  self-hosted **PMTiles** (Protomaps) — one `.pmtiles` file (e.g.
+  Poland extract via `pmtiles extract` from the daily planet build)
+  served from GitHub Pages/R2, read by MapLibre GL via HTTP range
+  requests. Zero provider, zero key, works offline; costs a
+  Leaflet → MapLibre migration. See https://protomaps.com/ and
+  https://github.com/protomaps/PMTiles. (CARTO Basemaps key, 5M
+  req/month non-commercial, is the current live basemap.)

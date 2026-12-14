@@ -13,4 +13,6 @@ window.VERIFIER_EVENT_DEFAULTS = [
   "zimowy_szwung_2025_50",
   "zimowy_szwung_2025_100",
   "brevet_niepodleglosci_2026_108",
+  "pyra_trail_2026_150km",
+  "pyra_trail_2026_300km",
 ];
