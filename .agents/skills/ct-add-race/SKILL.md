@@ -84,7 +84,7 @@ python3 download_roads.py data/events/<event>
 
 ```
 python3 -m unittest discover -s checks          # 14 tests
-node --test checks/load.test.mjs                # 6 tests (uses real bundles)
+node --test checks/load.test.mjs                # 7 tests (uses real bundles)
 node checks/reconstruct.test.mjs                # matching; 3 expected skips
 ```
 

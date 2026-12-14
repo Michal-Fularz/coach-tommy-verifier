@@ -23,8 +23,9 @@ the OSMF tile policy; repeated violations extend the block.
   HTTP 200 placeholders. Known placeholder MD5s (6,725 B beige / 6,672 B):
   `8e8d1ff492c2bdae445a83ccdb8e449f`, `3639655accb2d683226aef3023f7496f`.
   Reject those hashes and retry from another mirror; never treat a 200 as
-  success without checking. `download_tiles.py` currently does **not** validate
-  content and skips existing files — a placeholder on disk poisons later runs.
+  success without checking. `download_tiles.py` validates content against
+  these hashes before writing, but still skips existing files — a
+  placeholder already on disk poisons later runs.
 - The existing `tiles/` corpus in this repo (19,434 tiles, downloaded before
   the ban) is clean — do not re-download it.
 - Why we downloaded at all: the verifier page (GitHub Pages and local

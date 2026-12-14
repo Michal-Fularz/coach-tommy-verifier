@@ -1,6 +1,6 @@
 """Download all GPS track data for a sledzkropki event and export GPX per runner.
 
-Pyra Trail 2026 (300 km) ran on sledzgps.pl, event id 1147, alias
+Pyra Trail 2026 (300 km) ran on sledzgps.pl, event id 1146, alias
 "pyra_trail_2026_300km". Like the 2025 Zimowy Szwung editions and Brevet
 Niepodleglosci this archive is served from the v1 layout: manifest and
 snapshots live directly under /events/pyra_trail_2026_300km/ (no /v2/
