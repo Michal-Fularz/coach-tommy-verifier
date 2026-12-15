@@ -949,6 +949,88 @@ function drawCourse() {
   map.fitBounds(L.polyline(event.course.points.map(p => [p[0], p[1]])).getBounds(), { padding: [20, 20] });
 }
 
+// ---- Optional layers (default OFF) ---------------------------------------
+// Layer 1 (map veto) was prototyped offline and rejected: it vetoed 19/42
+// controls but also 3/9 human "Clear cut" cases. See
+// docs/review/2026-12-15/layer1-map-veto.md. Its flag is kept for URL
+// parsing/experiment bookkeeping only; there is deliberately no runtime
+// map-veto implementation. Layer 2 (grouping) is a course-audit annotation:
+// "N other riders cut here" is computed from a chunked whole-event scan and
+// never changes detector verdicts. Both default OFF so normal/rating output
+// is unchanged unless explicitly requested with ?layers=map,grouping.
+const LAYERS = { mapVeto: false, grouping: false };
+if (typeof location !== "undefined") {
+  const requested = new URLSearchParams(location.search).get("layers");
+  if (requested) {
+    for (const name of requested.split(",").map(s => s.trim())) {
+      if (name === "map") {
+        LAYERS.mapVeto = true;
+        console.warn("Layer 1 map veto is a reserved flag: the offline prototype did not separate labels, so no runtime veto is implemented.");
+      }
+      if (name === "grouping") LAYERS.grouping = true;
+    }
+  }
+}
+
+// Layer 2 runtime state: per event, 200 m bucket -> Set of rider bibs.
+// Only corner-like cuts that survived Layer 0 are counted (same predicate as
+// scripts/prototype_hotspots.mjs); clusters require >=5 distinct riders.
+const hotspotCache = new Map();
+let hotspotSeq = 0;
+function isCornerLikeCut(c) {
+  return c.chord < 500 && c.saved <= c.arc && c.maxDt <= 120;
+}
+function hotspotBucket(c) { return Math.round(c.km / 200); }
+function hotspotOtherRiders(c) {
+  if (!LAYERS.grouping || ratingBlind() || !event || !currentRider) return 0;
+  // Clusters are built from platform tracks only; an uploaded 1 s cut is a
+  // different population and must not inherit the platform "other riders".
+  if (sourceOf(currentRider) !== "platform") return 0;
+  if (!isCornerLikeCut(c)) return 0;
+  const st = hotspotCache.get(event.name);
+  if (!st || !st.counts) return 0;
+  const riders = st.counts.get(hotspotBucket(c));
+  if (!riders || riders.size < 5) return 0;
+  const me = String(currentRider.bib);
+  return riders.has(me) ? riders.size - 1 : riders.size;
+}
+async function ensureHotspots() {
+  if (!LAYERS.grouping || !event || !event.riders || ratingBlind()) return;
+  const targetEvent = event;
+  const name = targetEvent.name;
+  if (hotspotCache.has(name)) return;
+  const state = { counts: null, run: ++hotspotSeq };
+  hotspotCache.set(name, state);
+  const counts = new Map();
+  const riders = targetEvent.riders.filter(r => String(r.bib) !== "0");
+  const CHUNK = 20;
+  for (let i = 0; i < riders.length; i += CHUNK) {
+    if (event !== targetEvent || state.run !== hotspotSeq) {
+      // Do not delete a newer scan that may already own this event's slot.
+      if (hotspotCache.get(name) === state) hotspotCache.delete(name);
+      return;
+    }
+    for (const rider of riders.slice(i, i + CHUNK)) {
+      const cuts = entryOf(rider, "platform").cov.cuts;
+      for (const c of cuts) {
+        if (!isCornerLikeCut(c)) continue;
+        const bucket = hotspotBucket(c);
+        if (!counts.has(bucket)) counts.set(bucket, new Set());
+        counts.get(bucket).add(String(rider.bib));
+      }
+    }
+    console.log(`grouping ${name}: ${Math.min(i + CHUNK, riders.length)}/${riders.length} riders`);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  state.counts = counts;
+  // Redraw only if the user is still on this event; the note appears in the
+  // cut popup. This does not alter cut detection or confidence.
+  if (event === targetEvent && currentRider) {
+    const entry = entryOf(currentRider, sourceOf(currentRider));
+    drawCuts(entry.cov.cuts);
+  }
+}
+
 const cutLayers = new Map(); // cut object -> Leaflet polyline (for evidence fly-to)
 function drawCuts(cuts) {
   cutsLayer.clearLayers();
@@ -958,18 +1040,21 @@ function drawCuts(cuts) {
   const blind = ratingBlind();
   const cutLegend = document.getElementById("mapCutLegend");
   if (cutLegend) cutLegend.hidden = blind;
+  if (LAYERS.grouping && !blind) ensureHotspots();
   for (const c of cuts) {
+    const otherRiders = blind ? 0 : hotspotOtherRiders(c);
     const arc = L.polyline(c.latlngs, blind
       ? { color: "#c2571f", weight: 5, opacity: .8 }
       : { color: CONF_COLOR[c.conf] || "#8b0000",
           weight: c.conf === "confirmed" ? 6 : 5,
           opacity: c.conf === "confirmed" ? .95 : c.conf === "artifact" ? .4 : .7 }).addTo(cutsLayer);
-    arc.bindPopup(ratingBlind()
+    arc.bindPopup(blind
       ? `<b>Skipped section</b><br>at km ${(c.km / 1000).toFixed(1)} of course<br>Rate this situation in the panel.`
       : `<b>Skipped section</b> <span style="color:${CONF_COLOR[c.conf]}">${c.conf}</span><br>at km ${(c.km / 1000).toFixed(1)} of course<br>` +
       `course arc: ${Math.round(c.arc)} m<br>rider traveled: ${Math.round(c.path)} m<br>` +
       `time: ${fmtDur(c.dur)} · saved ${Math.round(c.saved)} m · depth ${Math.round(c.depth)} m<br>` +
-      `on road: ${c.roadFrac}% · fix gap up to ${Math.round(c.maxDt)} s`,
+      `on road: ${c.roadFrac}% · fix gap up to ${Math.round(c.maxDt)} s` +
+      (otherRiders ? `<br><b>${otherRiders} other rider${otherRiders === 1 ? "" : "s"} cut here</b> (course-audit hint)` : ""),
       { maxWidth: Math.min(320, Math.max(220, window.innerWidth * 0.85)) });
     cutLayers.set(c, arc);
     L.polyline(c.chordCoords, { color: "#b71c1c", weight: 2.5, dashArray: "6 6", opacity: .8 }).addTo(cutsLayer);
