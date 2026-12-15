@@ -104,6 +104,25 @@
     #mapLegend { display: none; }
     .leaflet-popup-content { font-size: 15px; line-height: 1.5; }
   }
+  /* Rating mode (?rating=1): blinded one-by-one labeling (see docs/review/2026-12-15) */
+  #ratingPanel { border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 12px 14px; margin-top: 12px; }
+  #ratingPanel[hidden] { display: none; }
+  #ratingProgress { height: 8px; background: #e8e2d8; border-radius: 4px; overflow: hidden; margin: 8px 0 4px; }
+  #ratingProgressBar { height: 100%; width: 0; background: var(--teal); transition: width .2s; }
+  .rate-labels { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+  .rate-labels button { text-align: left; cursor: pointer; }
+  .rate-labels button.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .rate-conf { display: flex; gap: 6px; margin: 6px 0; }
+  .rate-conf button { flex: 1; cursor: pointer; font-size: 14px; padding: 8px 6px; min-height: 40px; }
+  .rate-conf button.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .rate-tags { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
+  .rate-tags label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; }
+  .rate-tags input[type=checkbox] { accent-color: var(--teal); width: 18px; height: 18px; flex-shrink: 0; }
+  #ratingNote { width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #d5cfc5; border-radius: 8px; margin: 6px 0; }
+  .rate-nav { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .rate-nav button { flex: 1; cursor: pointer; font-size: 14px; padding: 8px 6px; min-height: 40px; }
+  #ratingReveal { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; font-size: 13px; color: var(--muted); }
+  #ratingReveal[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -118,6 +137,7 @@
       <label><input type="checkbox" id="showAll"> Show all events</label>
       <div class="note" style="margin-top:2px">Hidden events still load — this only trims the list (saved per browser).</div>
     </div>
+    <div style="margin-top:14px"><a class="back" href="?rating=1">Rating mode &rarr;</a></div>
   </div>
 </div>
 <div id="sidebar">
@@ -132,6 +152,36 @@
     <div id="riders"></div>
   </div>
   <button id="riderToggle" type="button" hidden>Change rider</button>
+  <div id="ratingPanel" hidden>
+    <h2 style="margin-top:0">Rating mode</h2>
+    <div id="ratingStatus" class="note" style="margin-top:0">Loading queue…</div>
+    <div id="ratingProgress"><div id="ratingProgressBar"></div></div>
+    <div id="ratingCount" class="note" style="margin-top:2px"></div>
+    <div id="ratingControls" hidden>
+      <div class="rate-labels" id="ratingLabels"></div>
+      <div class="note" style="margin-top:2px">Confidence</div>
+      <div class="rate-conf" id="ratingConf"></div>
+      <div class="note" style="margin-top:2px">Rationale tags</div>
+      <div class="rate-tags" id="ratingTags"></div>
+      <input type="text" id="ratingNote" placeholder="Optional note…" autocomplete="off">
+      <div class="rate-nav">
+        <button type="button" id="ratingRevealBtn">Reveal verdict</button>
+      </div>
+      <div class="rate-nav">
+        <button type="button" id="ratingPrev">&larr; Prev</button>
+        <button type="button" id="ratingNextUnrated">Next unrated</button>
+        <button type="button" id="ratingNext">Next &rarr;</button>
+      </div>
+      <div class="rate-nav">
+        <button type="button" id="ratingExport">Export ratings JSON</button>
+        <button type="button" id="ratingImportBtn">Import ratings JSON</button>
+        <input type="file" id="ratingImport" accept=".json,application/json" hidden>
+      </div>
+      <div id="ratingImportStatus" class="note" style="margin-top:2px"></div>
+      <div class="note">Keys: 1–5 label · ←/→ prev/next · Enter = next unrated. Basemap tiles need http:// — serve with <code>python3 -m http.server</code> (file:// shows no basemap).</div>
+    </div>
+    <div id="ratingReveal" hidden></div>
+  </div>
   <div id="verdict" class="empty"><div class="vtitle">Select a rider to see the verdict.</div></div>
   <div id="evidence"></div>
   <details id="detailsBox">
@@ -760,7 +810,16 @@ function detectCuts(pts, proj) {
       let pathLen = 0;
       for (let i = i0; i < i1; i++) pathLen += hav(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
       const chord = hav(pts[i0][0], pts[i0][1], pts[i1][0], pts[i1][1]);
-      if (pathLen >= CUT_MIN_PATH && arcJump > CUT_RATIO * pathLen) {
+      // Layer-0 invariants (bug-class, not tuning — see docs/review §7b):
+      // a "saving" larger than the skipped arc itself, or an implied speed
+      // no cyclist sustains, means the bracketing fixes span a dropout /
+      // stop / loop wrap, not a ridden shortcut. arcJump can exceed arc
+      // legitimately by bracket overshoot at sparse cadence, so allow a
+      // 2x slack before rejecting.
+      const durGap = pts[i1][3] - pts[i0][3];
+      const impliedSpeed = durGap > 0 ? pathLen / durGap : Infinity;
+      const plausible = arcJump <= 2 * arc && impliedSpeed <= 15;
+      if (pathLen >= CUT_MIN_PATH && arcJump > CUT_RATIO * pathLen && plausible) {
         // depth: how far the bypassing path strayed from the skipped arc —
         // separates real shortcuts from tight racing lines. For each sampled
         // arc point take the MIN distance to the bypass path, then max over
@@ -871,7 +930,7 @@ legendControl.onAdd = () => {
     `<span><i style="background:linear-gradient(90deg,#1b5e20,#a5d6a7)"></i>drift</span>` +
     `<span><i style="background:#e65100"></i>far off</span>` +
     `<span><i style="background:#b71c1c"></i>way off</span></div>` +
-    `<div class="legend"><span><i style="background:#8b0000; height:6px"></i>confirmed cut</span>` +
+    `<div class="legend" id="mapCutLegend"><span><i style="background:#8b0000; height:6px"></i>confirmed cut</span>` +
     `<span><i style="background:#ffb74d; height:6px"></i>possible — check</span></div>` +
     `<div class="legend"><span><i style="background:#444; height:6px"></i>official course</span>` +
     `<span id="mapGhostLegend" hidden><i style="background:#607d8b; height:6px"></i><span id="mapGhostLegendText">other track (slate)</span></span></div>`;
@@ -894,11 +953,20 @@ const cutLayers = new Map(); // cut object -> Leaflet polyline (for evidence fly
 function drawCuts(cuts) {
   cutsLayer.clearLayers();
   cutLayers.clear();
+  // while blind in rating mode every cut renders identically — color/weight/
+  // opacity must not leak the classifier's confidence tier
+  const blind = ratingBlind();
+  const cutLegend = document.getElementById("mapCutLegend");
+  if (cutLegend) cutLegend.hidden = blind;
   for (const c of cuts) {
-    const arc = L.polyline(c.latlngs, { color: CONF_COLOR[c.conf] || "#8b0000",
-      weight: c.conf === "confirmed" ? 6 : 5,
-      opacity: c.conf === "confirmed" ? .95 : c.conf === "artifact" ? .4 : .7 }).addTo(cutsLayer);
-    arc.bindPopup(`<b>Skipped section</b> <span style="color:${CONF_COLOR[c.conf]}">${c.conf}</span><br>at km ${(c.km / 1000).toFixed(1)} of course<br>` +
+    const arc = L.polyline(c.latlngs, blind
+      ? { color: "#c2571f", weight: 5, opacity: .8 }
+      : { color: CONF_COLOR[c.conf] || "#8b0000",
+          weight: c.conf === "confirmed" ? 6 : 5,
+          opacity: c.conf === "confirmed" ? .95 : c.conf === "artifact" ? .4 : .7 }).addTo(cutsLayer);
+    arc.bindPopup(ratingBlind()
+      ? `<b>Skipped section</b><br>at km ${(c.km / 1000).toFixed(1)} of course<br>Rate this situation in the panel.`
+      : `<b>Skipped section</b> <span style="color:${CONF_COLOR[c.conf]}">${c.conf}</span><br>at km ${(c.km / 1000).toFixed(1)} of course<br>` +
       `course arc: ${Math.round(c.arc)} m<br>rider traveled: ${Math.round(c.path)} m<br>` +
       `time: ${fmtDur(c.dur)} · saved ${Math.round(c.saved)} m · depth ${Math.round(c.depth)} m<br>` +
       `on road: ${c.roadFrac}% · fix gap up to ${Math.round(c.maxDt)} s`,
@@ -929,7 +997,8 @@ function drawTrack(rider, pts, entry, tol) {
       const i = Math.round((start + end) / 2);
       const p = pts[i];
       L.popup({ maxWidth: Math.min(320, Math.max(220, window.innerWidth * 0.85)) }).setLatLng(e.latlng).setContent(
-        `<b>${rider.name}</b> (${sourceLabel(sourceOf(rider))})<br>${fmtT(p[3])}<br>km ${((entry.s[i]) / 1000).toFixed(1)} on course<br>` +
+        (ratingBlind() ? `<b>Rider</b><br>` : `<b>${rider.name}</b> (${sourceLabel(sourceOf(rider))})<br>`) +
+        `${fmtT(p[3])}<br>km ${((entry.s[i]) / 1000).toFixed(1)} on course<br>` +
         `deviation: ${Math.round(devs[i])} m` +
         (p[4] != null ? `<br>speed: ${p[4]} km/h` : "")).openOn(map);
     });
@@ -1040,6 +1109,15 @@ function verdictFor(a, cov, cuts, source, synthetic) {
 }
 
 function showStats(rider, pts, a, cov, cuts, source, tol) {
+  if (ratingBlind()) {
+    // blinding: no verdict, evidence features, or stats until rated
+    const verdictEl = document.getElementById("verdict");
+    verdictEl.className = "empty";
+    verdictEl.innerHTML = '<div class="vtitle">Rate this situation to reveal details.</div>';
+    document.getElementById("evidence").innerHTML = "";
+    document.getElementById("stats").innerHTML = '<div class="note">Hidden while rating.</div>';
+    return;
+  }
   const pct = a.ridden ? (100 * a.offDist / a.ridden).toFixed(1) : "0";
   const v = verdictFor(a, cov, cuts, source, isSynthetic(rider));
   const verdictEl = document.getElementById("verdict");
@@ -1123,7 +1201,8 @@ function riderDot(rider) {
 function refreshRiderDots() {
   document.querySelectorAll(".rider").forEach(el => {
     const dot = el.querySelector(".dot");
-    if (dot) dot.className = "dot " + riderDotByKey(el.dataset.name);
+    // while blind in rating mode the dot is a verdict proxy — hide it
+    if (dot) dot.className = "dot " + (ratingBlind() ? "none" : riderDotByKey(el.dataset.name));
   });
 }
 function riderDotByKey(key) {
@@ -1199,10 +1278,11 @@ function selectRider(rider) {
   const wrap = document.getElementById("ridersWrap");
   if (wrap) wrap.classList.add("collapsed");
   const tog = document.getElementById("riderToggle");
-  if (tog) { tog.hidden = false; tog.textContent = `${rider.name} (#${rider.bib}) — Change rider`; }
+  if (tog) { tog.hidden = false; tog.textContent = ratingBlind() ? "Rider — Change rider" : `${rider.name} (#${rider.bib}) — Change rider`; }
   document.getElementById("stravaFile").disabled = false;
   const up = uploaded.get(rider);
   if (up && up.msg) setStatus(up.msg, up.warn);
+  else if (ratingBlind()) setStatus("Rating mode: rider identity hidden until rated.");
   else setStatus(`Upload a GPX/TCX export for ${rider.name} (file stays local).`);
   entryOf(rider, sourceOf(rider));
   redraw();
@@ -1246,8 +1326,9 @@ function ensureEvent(name) {
 async function selectEvent(name, opts) {
   const hideStage = !opts || opts.hideStage !== false;
   // re-picking the already-loaded event just returns to stage 2,
-  // keeping the selected rider and rendered track
-  if (hideStage && event && event.name === name) { hideStage1(); return; }
+  // keeping the selected rider and rendered track; bump loadSeq so any
+  // in-flight load for another event cannot overwrite this view
+  if (hideStage && event && event.name === name) { loadSeq++; hideStage1(); return; }
   const seq = ++loadSeq;   // ignore stale loads if the user switches mid-load
   const ev = await ensureEvent(name).catch(e => {
     if (seq === loadSeq) {
@@ -1327,6 +1408,7 @@ function hideStage1() {
   map.invalidateSize();
 }
 function init() {
+  if (ratingMode()) { initRating(); return; }
   const showAll = document.getElementById("showAll");
   const backBtn = document.getElementById("backToEvents");
   if (backBtn) backBtn.onclick = () => { refreshEventOptions(event ? event.name : null); showStage1(); };
@@ -1422,6 +1504,308 @@ function loadEvent(e, roads) {
   setStatus("Select a rider first.");
   riderLayer.clearLayers(); ghostLayer.clearLayers(); cutsLayer.clearLayers(); cutLayers.clear(); pointsLayer.clearLayers();
   refreshSourceSwitch();
+}
+
+// ---- Rating mode (?rating=1) ----------------------------------------------
+// Measurement instrument (docs/review/2026-12-15 §5/6.1): rate stratified
+// cut situations one by one, blinded to rider identity and classifier
+// verdict until rated. Guarded by typeof location so the Node vm sandbox
+// in checks/load.test.mjs (no location) runs normal mode unchanged.
+function ratingMode() {
+  return typeof location !== "undefined" &&
+    new URLSearchParams(location.search).get("rating") === "1";
+}
+let ratingState = null;   // { samples, idx, revealed } while rating
+function ratingBlind() { return !!ratingState && !ratingState.revealed; }
+const RATING_LABELS = ["Rode course", "Ambiguous — request 1 s", "Clear cut", "Course problem", "Abandoned — returned to start"];
+const RATING_CONFS = ["low", "medium", "high"];
+const RATING_TAGS = ["follows road", "chord over terrain", "sparse gap", "parallel path", "loop confusion", "other"];
+function ratingKey(id) { return "verifier.rating.v1." + id; }
+function readRating(id) {
+  try {
+    const raw = window.localStorage && window.localStorage.getItem(ratingKey(id));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function writeRating(id, rec) {
+  try { if (window.localStorage) window.localStorage.setItem(ratingKey(id), JSON.stringify(rec)); }
+  catch (e) { /* storage blocked: rating lives for this session only */ }
+}
+function ratingPin(sample) {
+  return { event: sample.event, rider_bib: sample.rider_bib, km: sample.cut.km, arc: sample.cut.arc };
+}
+function ratingOf(sample) {
+  const rec = readRating(sample.sample_id);
+  if (!rec) return null;
+  // stale-entry guard: a stored rating whose pin no longer matches this
+  // sample (queue regenerated, ids renumbered) must not be misapplied
+  if (rec.event && (rec.event !== sample.event || String(rec.rider_bib) !== String(sample.rider_bib) ||
+      rec.km !== sample.cut.km || rec.arc !== sample.cut.arc)) return null;
+  return rec;
+}
+// a sample counts as rated only once it has a label — confidence/tags/note
+// written before labeling must not skip it or unblind it on revisit
+function isRated(sample) { const r = ratingOf(sample); return !!(r && r.label); }
+function firstUnrated(samples) {
+  const i = samples.findIndex(s => !isRated(s));
+  return i < 0 ? samples.length - 1 : i;
+}
+function nextUnratedFrom(samples, from) {
+  for (let k = 1; k <= samples.length; k++) {
+    const i = (from + k) % samples.length;
+    if (!isRated(samples[i])) return i;
+  }
+  return from;
+}
+function findCutFor(sample) {
+  const entry = entryOf(currentRider, sourceOf(currentRider));
+  return entry.cov.cuts.find(c => Math.round(c.km) === Math.round(sample.cut.km)) || null;
+}
+let ratingSeq = 0;   // monotonic guard: rapid navigation must not let a
+                     // slow stale load overwrite the newest sample
+async function showRatingSample(idx) {
+  const st = ratingState;
+  if (!st || !st.samples.length) return;
+  const seq = ++ratingSeq;
+  st.idx = Math.max(0, Math.min(st.samples.length - 1, idx));
+  const sample = st.samples[st.idx];
+  const statusEl = document.getElementById("ratingStatus");
+  if (statusEl) statusEl.textContent = `Loading ${sample.event}…`;
+  await selectEvent(sample.event);
+  if (seq !== ratingSeq) return;   // superseded by a newer navigation
+  const rider = (event.riders || []).find(r => String(r.bib) === String(sample.rider_bib));
+  if (!rider) {
+    if (statusEl) statusEl.textContent = `Rider #${sample.rider_bib} not found in ${sample.event}.`;
+    return;
+  }
+  st.revealed = !!(ratingOf(sample) || {}).revealed;
+  // while blind, the rider list itself leaks identity + verdict dots
+  const ridersWrap = document.getElementById("ridersWrap");
+  if (ridersWrap) ridersWrap.hidden = ratingBlind();
+  selectRider(rider);
+  const cut = findCutFor(sample);
+  if (cut) flyToCut(cut);
+  else if (sample.cut.latlngs && sample.cut.latlngs.length)
+    map.flyToBounds(L.latLngBounds(sample.cut.latlngs), { padding: [40, 40], maxZoom: 16 });
+  renderRatingPanel();
+}
+function renderRatingPanel() {
+  const st = ratingState;
+  if (!st) return;
+  const sample = st.samples[st.idx];
+  const rated = ratingOf(sample);
+  const nRated = st.samples.filter(s => isRated(s)).length;
+  const setText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  setText("ratingStatus", `Sample ${st.idx + 1} / ${st.samples.length}`);
+  setText("ratingCount", `${nRated} rated`);
+  const bar = document.getElementById("ratingProgressBar");
+  if (bar) bar.style.width = (st.samples.length ? 100 * nRated / st.samples.length : 0) + "%";
+  const labelsBox = document.getElementById("ratingLabels");
+  if (labelsBox) {
+    labelsBox.replaceChildren();
+    RATING_LABELS.forEach((label, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = `${i + 1}. ${label}`;
+      if (rated && rated.label === label) b.className = "active";
+      b.onclick = () => saveRating({ label });
+      labelsBox.appendChild(b);
+    });
+  }
+  const confBox = document.getElementById("ratingConf");
+  if (confBox) {
+    confBox.replaceChildren();
+    RATING_CONFS.forEach(conf => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = conf;
+      if (rated && rated.confidence === conf) b.className = "active";
+      b.onclick = () => saveRating({ confidence: conf });
+      confBox.appendChild(b);
+    });
+  }
+  const tagsBox = document.getElementById("ratingTags");
+  if (tagsBox) {
+    tagsBox.replaceChildren();
+    RATING_TAGS.forEach(tag => {
+      const lab = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = !!(rated && (rated.tags || []).includes(tag));
+      cb.onchange = () => {
+        const cur = ratingOf(sample) || {};
+        const tags = new Set(cur.tags || []);
+        if (cb.checked) tags.add(tag); else tags.delete(tag);
+        saveRating({ tags: [...tags] });
+      };
+      lab.append(cb, document.createTextNode(tag));
+      tagsBox.appendChild(lab);
+    });
+  }
+  const noteEl = document.getElementById("ratingNote");
+  if (noteEl && document.activeElement !== noteEl) noteEl.value = rated ? (rated.note || "") : "";
+  const reveal = document.getElementById("ratingReveal");
+  if (reveal) {
+    if (st.revealed && rated) {
+      reveal.hidden = false;
+      const c = sample.cut;
+      reveal.textContent = `Revealed: ${sample.rider_name} (#${sample.rider_bib}) · ${c.conf} · road ${c.roadFrac}% · saved ${c.saved} m · depth ${c.depth} m · max gap ${c.maxDt} s`;
+    } else reveal.hidden = true;
+  }
+  const revealBtn = document.getElementById("ratingRevealBtn");
+  if (revealBtn) revealBtn.hidden = st.revealed || !rated || !rated.label;
+}
+function saveRating(patch) {
+  const st = ratingState;
+  if (!st) return;
+  const sample = st.samples[st.idx];
+  const cur = ratingOf(sample) || { label: null, confidence: null, tags: [], note: "" };
+  // once revealed, the label is locked — confidence/tags/note stay editable,
+  // but the pre-reveal label cannot be changed with the verdict on screen
+  if (st.revealed && cur.label && patch.label && patch.label !== cur.label) return;
+  const rec = { ...cur, ...patch, ...ratingPin(sample), rated_at: new Date().toISOString() };
+  writeRating(sample.sample_id, rec);
+  renderRatingPanel();
+}
+function revealRating() {
+  const st = ratingState;
+  if (!st) return;
+  st.revealed = true;
+  const sample = st.samples[st.idx];
+  const cur = ratingOf(sample);
+  if (cur) writeRating(sample.sample_id, { ...cur, revealed: true });
+  // re-render blind-sensitive map layers (cut styling, legend, rider list)
+  const ridersWrap = document.getElementById("ridersWrap");
+  if (ridersWrap) ridersWrap.hidden = false;
+  if (currentRider) redraw();
+  renderRatingPanel();
+}
+function exportRatings() {
+  const st = ratingState;
+  if (!st) return;
+  const ratings = [];
+  for (const s of st.samples) {
+    const r = ratingOf(s);
+    // pin each label to its situation (event/bib/km/arc) so it survives
+    // sample_id renumbering after a detector change
+    if (r) ratings.push({
+      sample_id: s.sample_id, is_rerate: !!s.is_rerate,
+      event: s.event, rider_bib: s.rider_bib, km: s.cut.km, arc: s.cut.arc,
+      ...r,
+    });
+  }
+  const payload = { exported_at: new Date().toISOString(), rater: "owner", detector_hash: ratingState.detectorHash || null, ratings };
+  const blob = new Blob([JSON.stringify(payload, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "rating-export.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importRatings(file) {
+  const statusEl = document.getElementById("ratingImportStatus");
+  const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
+  file.text().then(text => {
+    let data;
+    try { data = JSON.parse(text); }
+    catch (e) { setStatus(`Import failed: not valid JSON (${e.message}).`); return; }
+    const ratings = Array.isArray(data) ? data : data.ratings;
+    if (!Array.isArray(ratings)) { setStatus("Import failed: no ratings array found."); return; }
+    // Match by sample_id first when its pin agrees (preserves exact pass
+    // identity, incl. blind re-rate pairs sharing one pin); otherwise fall
+    // back to the pin, choosing the sample with matching is_rerate.
+    const samples = ratingState ? ratingState.samples : [];
+    const byPin = new Map();
+    for (const s of samples) {
+      const k = `${s.event}|${s.rider_bib}|${s.cut.km}|${s.cut.arc}`;
+      if (!byPin.has(k)) byPin.set(k, []);
+      byPin.get(k).push(s);
+    }
+    const byId = new Map(samples.map(s => [s.sample_id, s]));
+    const pinMatches = (r, s) => r.event === s.event && String(r.rider_bib) === String(s.rider_bib) &&
+      r.km === s.cut.km && r.arc === s.cut.arc;
+    let imported = 0, skipped = 0;
+    for (const r of ratings) {
+      if (!r) { skipped++; continue; }
+      let target = null;
+      if (r.sample_id) {
+        const cand = byId.get(r.sample_id);
+        if (cand && (!r.event || pinMatches(r, cand))) target = cand;
+      }
+      if (!target && r.event) {
+        const cands = byPin.get(`${r.event}|${r.rider_bib}|${r.km}|${r.arc}`) || [];
+        target = cands.find(s => !!s.is_rerate === !!r.is_rerate) || cands[0] || null;
+      }
+      if (!target) { skipped++; continue; }
+      writeRating(target.sample_id, {
+        ...ratingPin(target),
+        label: r.label ?? null, confidence: r.confidence ?? null,
+        tags: Array.isArray(r.tags) ? r.tags : [], note: r.note || "",
+        revealed: !!r.label,
+        rated_at: r.rated_at || new Date().toISOString(),
+      });
+      imported++;
+    }
+    setStatus(`Imported ${imported} rating${imported === 1 ? "" : "s"}` +
+      (skipped ? ` (${skipped} skipped: no matching sample)` : "") + ".");
+    if (ratingState && ratingState.samples.length)
+      showRatingSample(firstUnrated(ratingState.samples));
+  }).catch(e => setStatus(`Import failed: could not read file (${e.message}).`));
+}
+function initRating() {
+  const panel = document.getElementById("ratingPanel");
+  if (panel) panel.hidden = false;
+  // normal-mode init() registers this; rating mode needs it too, or zooming
+  // never redraws the rider's GPS dots
+  map.on("zoomend", () => {
+    if (currentRider) drawPoints(currentRider);
+  });
+  const statusEl = document.getElementById("ratingStatus");
+  const prev = document.getElementById("ratingPrev");
+  if (prev) prev.onclick = () => showRatingSample(ratingState.idx - 1);
+  const next = document.getElementById("ratingNext");
+  if (next) next.onclick = () => showRatingSample(ratingState.idx + 1);
+  const nextU = document.getElementById("ratingNextUnrated");
+  if (nextU) nextU.onclick = () => showRatingSample(nextUnratedFrom(ratingState.samples, ratingState.idx));
+  const exp = document.getElementById("ratingExport");
+  if (exp) exp.onclick = exportRatings;
+  const revBtn = document.getElementById("ratingRevealBtn");
+  if (revBtn) revBtn.onclick = revealRating;
+  const impBtn = document.getElementById("ratingImportBtn");
+  const impInput = document.getElementById("ratingImport");
+  if (impBtn && impInput) impBtn.onclick = () => impInput.click();
+  if (impInput) impInput.onchange = () => {
+    if (impInput.files.length) importRatings(impInput.files[0]);
+    impInput.value = "";
+  };
+  const noteEl = document.getElementById("ratingNote");
+  if (noteEl) noteEl.onchange = () => saveRating({ note: noteEl.value });
+  document.addEventListener("keydown", e => {
+    if (!ratingState || !ratingState.samples.length) return;
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.key >= "1" && e.key <= "5") saveRating({ label: RATING_LABELS[+e.key - 1] });
+    else if (e.key === "ArrowLeft") showRatingSample(ratingState.idx - 1);
+    else if (e.key === "ArrowRight") showRatingSample(ratingState.idx + 1);
+    else if (e.key === "Enter") showRatingSample(nextUnratedFrom(ratingState.samples, ratingState.idx));
+  });
+  fetch("data/rating/queue.json")
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(queue => {
+      const samples = (queue.samples || []).filter(s => s && s.sample_id && s.event && s.cut);
+      ratingState = { samples, idx: 0, revealed: false, detectorHash: queue.detector_hash || null };
+      const controls = document.getElementById("ratingControls");
+      if (controls) controls.hidden = false;
+      if (!samples.length) {
+        if (statusEl) statusEl.textContent = "Queue is empty.";
+        return;
+      }
+      showRatingSample(firstUnrated(samples));
+    })
+    .catch(err => {
+      if (statusEl) statusEl.textContent =
+        `Could not load data/rating/queue.json (${err.message}). Serve over http: python3 -m http.server`;
+    });
 }
 
 init();
