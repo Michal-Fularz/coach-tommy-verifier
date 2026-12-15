@@ -16,6 +16,7 @@
 // sort keys + seeded mulberry32 (same PRNG as checks/reconstruct.test.mjs).
 // Paired 1 s subset: SKIPPED — no 1 s uploads exist in the repo.
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
+import { createHash } from 'crypto';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -36,6 +37,10 @@ const code = html.slice(g0, g1) + '\n' + html.slice(c0, c1) +
   '\nreturn { buildSegGrid, buildRoadGrid, courseCumulative, projectTrack, detectCuts,' +
   ' setEvent(e) { event = e; }, setRoadGrid(r) { roadGrid = r; } };';
 const M = new Function(code)();
+// Pin labels to the detector that produced them: any change to the
+// extracted matching code changes this hash, so a stale queue is detectable.
+const detectorHash = createHash('sha256')
+  .update(html.slice(g0, g1) + html.slice(c0, c1) + html.slice(m0, m1)).digest('hex').slice(0, 16);
 
 const EVENTS = [
   'zimowy_szwung_2026_50', 'zimowy_szwung_2026_100', 'zimowy_szwung_2026_150',
@@ -84,7 +89,8 @@ for (const name of EVENTS) {
         event: name, rider_bib: String(rider.bib), rider_name: rider.name,
         km: Math.round(c.km), arc: Math.round(c.arc), saved: Math.round(c.saved),
         depth: Math.round(c.depth), roadFrac: c.roadFrac, maxDt: Math.round(c.maxDt),
-        conf: c.conf,
+        conf: c.conf, path: Math.round(c.path), dur: Math.round(c.dur),
+        chord: Math.round(c.chord),
         latlngs: c.latlngs.map(p => [p[0], p[1]]),
         chordCoords: c.chordCoords.map(p => [p[0], p[1]]),
       });
@@ -192,15 +198,26 @@ if (picked.length < TARGET_TOTAL) {
 }
 
 // ---- blind re-rates: duplicate ~15% with new ids (UI never reveals) -------
+// Re-rates are interleaved into the shuffled queue (not appended), so the
+// rater cannot tell where first pass ends; ideally rated days later.
 const shuffled = picked.slice();
 for (let i = shuffled.length - 1; i > 0; i--) {
   const j = Math.floor(rnd() * (i + 1));
   [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
 }
-const rerates = shuffled.slice(0, Math.round(picked.length * RERATE_FRAC))
-  .map(c => ({ ...c, is_rerate: true }));
+const rerateSrc = shuffled.slice(0, Math.round(picked.length * RERATE_FRAC));
+const queueOrder = [
+  ...picked.map(c => ({ c, is_rerate: false })),
+  ...rerateSrc.map(c => ({ c, is_rerate: true })),
+];
+for (let i = queueOrder.length - 1; i > 0; i--) {
+  const j = Math.floor(rnd() * (i + 1));
+  [queueOrder[i], queueOrder[j]] = [queueOrder[j], queueOrder[i]];
+}
 
 // ---- assemble + validate ---------------------------------------------------
+// sample_id is a per-event counter in queue order; labels must be keyed on
+// (event, bib, km, arc) — regenerating after a detector change renumbers ids.
 const counters = new Map();
 const samples = [];
 function emit(c, isRerate) {
@@ -209,16 +226,16 @@ function emit(c, isRerate) {
   samples.push({
     sample_id: `${TAGS[c.event]}-${String(n).padStart(3, '0')}`,
     event: c.event, rider_bib: c.rider_bib, rider_name: c.rider_name,
-    is_rerate: !!isRerate,
+    is_rerate: !!isRerate, stratum: c.stratum,
     cut: {
       km: c.km, arc: c.arc, saved: c.saved, depth: c.depth,
       roadFrac: c.roadFrac, maxDt: c.maxDt, conf: c.conf,
+      path: c.path, dur: c.dur, chord: c.chord,
       latlngs: c.latlngs, chordCoords: c.chordCoords,
     },
   });
 }
-for (const c of picked) emit(c, false);
-for (const c of rerates) emit(c, true);
+for (const { c, is_rerate } of queueOrder) emit(c, is_rerate);
 
 const errors = [];
 const seen = new Set();
@@ -241,13 +258,15 @@ mkdirSync(join(root, 'data', 'rating'), { recursive: true });
 writeFileSync(join(root, 'data', 'rating', 'queue.json'), JSON.stringify({
   generated_at: new Date().toISOString(),
   generator: 'scripts/build_rating_queue.mjs',
+  detector_hash: detectorHash,
   samples,
 }, null, 1) + '\n');
 
 // ---- summary ----------------------------------------------------------------
 const countBy = (list, f) => { const m = {}; for (const x of list) m[f(x)] = (m[f(x)] || 0) + 1; return m; };
 console.log('\n=== rating queue summary ===');
-console.log(`unique samples: ${unique} (target ${TARGET_TOTAL}), re-rates: ${rerates.length}, total in queue: ${samples.length}`);
+console.log(`unique samples: ${unique} (target ${TARGET_TOTAL}), re-rates: ${rerateSrc.length}, total in queue: ${samples.length}`);
+console.log(`detector_hash: ${detectorHash}`);
 console.log('per stratum:', JSON.stringify(countBy(picked, c => c.stratum)));
 console.log('per event:', JSON.stringify(countBy(picked, c => c.event)));
 console.log('per conf:', JSON.stringify(countBy(picked, c => c.conf)));

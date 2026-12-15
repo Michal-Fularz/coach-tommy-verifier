@@ -807,7 +807,16 @@ function detectCuts(pts, proj) {
       let pathLen = 0;
       for (let i = i0; i < i1; i++) pathLen += hav(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
       const chord = hav(pts[i0][0], pts[i0][1], pts[i1][0], pts[i1][1]);
-      if (pathLen >= CUT_MIN_PATH && arcJump > CUT_RATIO * pathLen) {
+      // Layer-0 invariants (bug-class, not tuning — see docs/review §7b):
+      // a "saving" larger than the skipped arc itself, or an implied speed
+      // no cyclist sustains, means the bracketing fixes span a dropout /
+      // stop / loop wrap, not a ridden shortcut. arcJump can exceed arc
+      // legitimately by bracket overshoot at sparse cadence, so allow a
+      // 2x slack before rejecting.
+      const durGap = pts[i1][3] - pts[i0][3];
+      const impliedSpeed = durGap > 0 ? pathLen / durGap : Infinity;
+      const plausible = arcJump <= 2 * arc && impliedSpeed <= 15;
+      if (pathLen >= CUT_MIN_PATH && arcJump > CUT_RATIO * pathLen && plausible) {
         // depth: how far the bypassing path strayed from the skipped arc —
         // separates real shortcuts from tight racing lines. For each sampled
         // arc point take the MIN distance to the bypass path, then max over
@@ -1181,7 +1190,8 @@ function riderDot(rider) {
 function refreshRiderDots() {
   document.querySelectorAll(".rider").forEach(el => {
     const dot = el.querySelector(".dot");
-    if (dot) dot.className = "dot " + riderDotByKey(el.dataset.name);
+    // while blind in rating mode the dot is a verdict proxy — hide it
+    if (dot) dot.className = "dot " + (ratingBlind() ? "none" : riderDotByKey(el.dataset.name));
   });
 }
 function riderDotByKey(key) {
@@ -1539,6 +1549,9 @@ async function showRatingSample(idx) {
     return;
   }
   st.revealed = !!ratingOf(sample);
+  // while blind, the rider list itself leaks identity + verdict dots
+  const ridersWrap = document.getElementById("ridersWrap");
+  if (ridersWrap) ridersWrap.hidden = ratingBlind();
   selectRider(rider);
   const cut = findCutFor(sample);
   if (cut) flyToCut(cut);
@@ -1615,7 +1628,9 @@ function saveRating(patch) {
   const cur = ratingOf(sample) || { label: null, confidence: null, tags: [], note: "" };
   const rec = { ...cur, ...patch, rated_at: new Date().toISOString() };
   writeRating(sample.sample_id, rec);
-  st.revealed = true;
+  // reveal only once a label exists — confidence/tags/note alone must not
+  // unblind the verdict before the label is chosen
+  if (rec.label) st.revealed = true;
   renderRatingPanel();
 }
 function exportRatings() {
@@ -1624,7 +1639,13 @@ function exportRatings() {
   const ratings = [];
   for (const s of st.samples) {
     const r = ratingOf(s);
-    if (r) ratings.push({ sample_id: s.sample_id, is_rerate: !!s.is_rerate, ...r });
+    // pin each label to its situation (event/bib/km/arc) so it survives
+    // sample_id renumbering after a detector change
+    if (r) ratings.push({
+      sample_id: s.sample_id, is_rerate: !!s.is_rerate,
+      event: s.event, rider_bib: s.rider_bib, km: s.cut.km, arc: s.cut.arc,
+      ...r,
+    });
   }
   const payload = { exported_at: new Date().toISOString(), rater: "owner", ratings };
   const blob = new Blob([JSON.stringify(payload, null, 1)], { type: "application/json" });
