@@ -172,7 +172,7 @@
       <div class="rate-nav">
         <button type="button" id="ratingExport">Export ratings JSON</button>
       </div>
-      <div class="note">Keys: 1–5 label · ←/→ prev/next · Enter = next unrated. Course points (dark dots) appear from zoom 14. Basemap tiles need http:// — serve with <code>python3 -m http.server</code> (file:// shows no basemap).</div>
+      <div class="note">Keys: 1–5 label · ←/→ prev/next · Enter = next unrated. Basemap tiles need http:// — serve with <code>python3 -m http.server</code> (file:// shows no basemap).</div>
     </div>
     <div id="ratingReveal" hidden></div>
   </div>
@@ -307,7 +307,6 @@ L.tileLayer(window.VERIFIER_TILE_URL || "https://{s}.basemaps.cartocdn.com/raste
   attribution: "&copy; OpenStreetMap contributors &copy; CARTO"
 }).addTo(map);
 const courseLayer = L.layerGroup().addTo(map);
-const coursePointsLayer = L.layerGroup().addTo(map);   // rating mode: course vertices at zoom
 const ghostLayer = L.layerGroup().addTo(map);
 const cutsLayer = L.layerGroup().addTo(map);
 const riderLayer = L.layerGroup().addTo(map);
@@ -924,26 +923,8 @@ legendControl.onAdd = () => {
 };
 legendControl.addTo(map);
 
-// Rating mode only: official course vertices as dots from zoom 14, so the
-// rater can see where the course actually bends vs. where the rider's
-// sparse fixes straight-line it. Course polylines carry up to ~10k points
-// with ~1 km segments, so the line alone hides the bends at zoom.
-const COURSE_POINTS_MIN_ZOOM = 14;
-function drawCoursePoints() {
-  coursePointsLayer.clearLayers();
-  if (!ratingState || !event || map.getZoom() < COURSE_POINTS_MIN_ZOOM) return;
-  const b = map.getBounds();
-  for (const p of event.course.points) {
-    if (p[0] < b.getSouth() || p[0] > b.getNorth() || p[1] < b.getWest() || p[1] > b.getEast()) continue;
-    L.circleMarker([p[0], p[1]], {
-      radius: 3, color: "#fff", weight: 1,
-      fillColor: "#444", fillOpacity: 1, interactive: false,
-    }).addTo(coursePointsLayer);
-  }
-}
-
 function drawCourse() {
-  courseLayer.clearLayers(); cutsLayer.clearLayers(); coursePointsLayer.clearLayers();
+  courseLayer.clearLayers(); cutsLayer.clearLayers();
   L.polyline(event.course.points.map(p => [p[0], p[1]]),
     { color: "#444", weight: 4, opacity: .85 }).addTo(courseLayer)
     .bindTooltip("Official course", { sticky: true });
@@ -1560,7 +1541,6 @@ async function showRatingSample(idx) {
   if (cut) flyToCut(cut);
   else if (sample.cut.latlngs && sample.cut.latlngs.length)
     map.flyToBounds(L.latLngBounds(sample.cut.latlngs), { padding: [40, 40], maxZoom: 16 });
-  drawCoursePoints();
   renderRatingPanel();
 }
 function renderRatingPanel() {
@@ -1657,12 +1637,10 @@ function initRating() {
   const panel = document.getElementById("ratingPanel");
   if (panel) panel.hidden = false;
   // normal-mode init() registers this; rating mode needs it too, or zooming
-  // never redraws GPS dots / course points
+  // never redraws the rider's GPS dots
   map.on("zoomend", () => {
     if (currentRider) drawPoints(currentRider);
-    drawCoursePoints();
   });
-  map.on("moveend", drawCoursePoints);
   const statusEl = document.getElementById("ratingStatus");
   const prev = document.getElementById("ratingPrev");
   if (prev) prev.onclick = () => showRatingSample(ratingState.idx - 1);
