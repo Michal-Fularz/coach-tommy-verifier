@@ -273,6 +273,75 @@ features (graph connectivity + water barrier) → evaluate against
 labels → add Level 2 grouping. No threshold changes before the
 regression set exists (§6.1).
 
+## 7b. Addendum 2 (2026-12-15): adversarial review — agreed, plan reordered
+
+Independent adversarial review by OpenCode (DeepSeek V4.1 Flash Free):
+`plan-challenge-opencode.md` (same directory). Verdict: "Rethink the
+ordering." Owner + implementer verified its numbers against
+`data/rating/queue.json` — they hold. **We agree with the review.**
+Its objections, condensed (full text in the challenge file):
+
+1. **Most flagged "cuts" are not corner cuts.** Of 150 queue samples:
+   57 have `saved > arc` (impossible savings — matched-progress jumps
+   over dropouts/stops/loop wraps; queue max `saved` = 314 km), 40 have
+   bracketing chords > 500 m (max 21.7 km), 28 have fix gaps > 120 s,
+   29 imply > 45 km/h. Only 62/150 are corner-cut-like. Map tests are
+   silent on the rest.
+2. **ZS 2026 is 5 s platform data** (median dt = 5 s), so `confirmed`
+   is already reachable there (7 in queue). §3.1's premise was derived
+   from Korba/Pyra cadences and misapplied to the flagship event.
+3. **Blinding leaks in the rating UI:** any `saveRating` patch (confidence,
+   tag, note) reveals the verdict before labeling; the rider list with
+   verdict dots stays visible while blind; queue order is block-ordered
+   by stratum with re-rates appended at the end (κ would measure
+   within-session repeat, not stability).
+4. **Labels are not pinned:** no detector hash, no stratum/path/dur in
+   queue or export; regenerating renumbers sample_ids.
+5. **Connectivity-as-gate is near-useless** (the course's own road always
+   connects; predicted >90% yes-rate). Useful only as a shortest-path
+   *length veto*. **Water test on the chord misfires** on the classic
+   real cut (bridge across a meander neck) — must apply to the graph
+   path, `river`/`natural=water` only (streams are crossable/frozen).
+6. **Hotspots likely cluster tracker dead zones**, not cuts; a ≥5-rider
+   threshold means different things at 12 vs 330 riders.
+7. **Sampling on `roadFrac` bands biases tuning**; corner-cut-like
+   samples are mostly ZS 2026 (5 s), so thresholds tuned on the queue
+   would not transfer to 60 s events.
+
+### Revised plan: layered, bottom-up (owner's framing, reviewer's order)
+
+The layers are additive — each new layer consumes the previous layer's
+output and can be evaluated independently against the frozen labels.
+Nothing built so far is thrown away; the queue and rating mode stay,
+with the instrument pinned (objections 3–4) before more rating.
+
+- **Layer 0 — invariants (bug fixes, no tuning):** in `detectCuts()`,
+  reject/relabel cuts where `saved > arc`, where implied speed
+  (`pathLen/dt`) exceeds plausibility, or where the fix gap is minutes
+  long. Removes the indefensible output class ("saved 180,739 m").
+- **Layer 1 — map possibility (veto-only):** shortest road-graph path
+  entry→exit as a length lower bound (veto when still ≥ arc/1.2);
+  water-barrier applied to the graph path, not the chord. Requires
+  re-fetching roads with node refs + water classes. Built only if
+  Layer 0 leaves a meaningful straightlined-curve residue.
+- **Layer 2 — grouping (course audit first, cheat feature second):**
+  whole-event scan → hotspot km list, after dead-zone dropouts are
+  filtered by Layer 0. "N other riders cut here" becomes a feature
+  only once hotspots are shown to be turns/signage, not dropouts.
+- **Calibration instead of missing paired 1 s:** downsample ZS 2026
+  5 s tracks to 30 s/60 s, run the detector on both, measure per-tier
+  false-flag/vanish rates. This is the §6.1 paired-subset measurement
+  using data already in the repo — no owner time, no rider cooperation.
+- **Instrument pinning (before further rating):** `detector_hash` +
+  `stratum`/`path`/`dur`/`chord` in queue and export; labels keyed on
+  `(event, bib, km, arc)`; queue shuffled with seeded PRNG, re-rates
+  interleaved; reveal only on label; hide rider list/dots while blind.
+
+Sequencing: pin instrument → Layer 0 invariants → calibration report →
+rebuild queue from the corner-cut-like residue → rate → evaluate
+Layer 1/2 features against labels. Threshold tuning still waits for
+labels (§6.1), but bug-class invariants do not.
+
 ## 8. Sources
 
 - Newson & Krumm, "Hidden Markov Map Matching Through Noise and
