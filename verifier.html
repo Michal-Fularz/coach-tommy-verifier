@@ -171,7 +171,10 @@
       </div>
       <div class="rate-nav">
         <button type="button" id="ratingExport">Export ratings JSON</button>
+        <button type="button" id="ratingImportBtn">Import ratings JSON</button>
+        <input type="file" id="ratingImport" accept=".json,application/json" hidden>
       </div>
+      <div id="ratingImportStatus" class="note" style="margin-top:2px"></div>
       <div class="note">Keys: 1–5 label · ←/→ prev/next · Enter = next unrated. Basemap tiles need http:// — serve with <code>python3 -m http.server</code> (file:// shows no basemap).</div>
     </div>
     <div id="ratingReveal" hidden></div>
@@ -1633,6 +1636,32 @@ function exportRatings() {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+function importRatings(file) {
+  const statusEl = document.getElementById("ratingImportStatus");
+  const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
+  file.text().then(text => {
+    let data;
+    try { data = JSON.parse(text); }
+    catch (e) { setStatus(`Import failed: not valid JSON (${e.message}).`); return; }
+    const ratings = Array.isArray(data) ? data : data.ratings;
+    if (!Array.isArray(ratings)) { setStatus("Import failed: no ratings array found."); return; }
+    const known = new Set((ratingState ? ratingState.samples : []).map(s => s.sample_id));
+    let imported = 0, skipped = 0;
+    for (const r of ratings) {
+      if (!r || !r.sample_id || !known.has(r.sample_id)) { skipped++; continue; }
+      writeRating(r.sample_id, {
+        label: r.label ?? null, confidence: r.confidence ?? null,
+        tags: Array.isArray(r.tags) ? r.tags : [], note: r.note || "",
+        rated_at: r.rated_at || new Date().toISOString(),
+      });
+      imported++;
+    }
+    setStatus(`Imported ${imported} rating${imported === 1 ? "" : "s"}` +
+      (skipped ? ` (${skipped} skipped: unknown sample_id)` : "") + ".");
+    if (ratingState && ratingState.samples.length)
+      showRatingSample(firstUnrated(ratingState.samples));
+  }).catch(e => setStatus(`Import failed: could not read file (${e.message}).`));
+}
 function initRating() {
   const panel = document.getElementById("ratingPanel");
   if (panel) panel.hidden = false;
@@ -1650,6 +1679,13 @@ function initRating() {
   if (nextU) nextU.onclick = () => showRatingSample(nextUnratedFrom(ratingState.samples, ratingState.idx));
   const exp = document.getElementById("ratingExport");
   if (exp) exp.onclick = exportRatings;
+  const impBtn = document.getElementById("ratingImportBtn");
+  const impInput = document.getElementById("ratingImport");
+  if (impBtn && impInput) impBtn.onclick = () => impInput.click();
+  if (impInput) impInput.onchange = () => {
+    if (impInput.files.length) importRatings(impInput.files[0]);
+    impInput.value = "";
+  };
   const noteEl = document.getElementById("ratingNote");
   if (noteEl) noteEl.onchange = () => saveRating({ note: noteEl.value });
   document.addEventListener("keydown", e => {
