@@ -165,6 +165,9 @@
       <div class="rate-tags" id="ratingTags"></div>
       <input type="text" id="ratingNote" placeholder="Optional note…" autocomplete="off">
       <div class="rate-nav">
+        <button type="button" id="ratingRevealBtn">Reveal verdict</button>
+      </div>
+      <div class="rate-nav">
         <button type="button" id="ratingPrev">&larr; Prev</button>
         <button type="button" id="ratingNextUnrated">Next unrated</button>
         <button type="button" id="ratingNext">Next &rarr;</button>
@@ -927,7 +930,7 @@ legendControl.onAdd = () => {
     `<span><i style="background:linear-gradient(90deg,#1b5e20,#a5d6a7)"></i>drift</span>` +
     `<span><i style="background:#e65100"></i>far off</span>` +
     `<span><i style="background:#b71c1c"></i>way off</span></div>` +
-    `<div class="legend"><span><i style="background:#8b0000; height:6px"></i>confirmed cut</span>` +
+    `<div class="legend" id="mapCutLegend"><span><i style="background:#8b0000; height:6px"></i>confirmed cut</span>` +
     `<span><i style="background:#ffb74d; height:6px"></i>possible — check</span></div>` +
     `<div class="legend"><span><i style="background:#444; height:6px"></i>official course</span>` +
     `<span id="mapGhostLegend" hidden><i style="background:#607d8b; height:6px"></i><span id="mapGhostLegendText">other track (slate)</span></span></div>`;
@@ -950,10 +953,17 @@ const cutLayers = new Map(); // cut object -> Leaflet polyline (for evidence fly
 function drawCuts(cuts) {
   cutsLayer.clearLayers();
   cutLayers.clear();
+  // while blind in rating mode every cut renders identically — color/weight/
+  // opacity must not leak the classifier's confidence tier
+  const blind = ratingBlind();
+  const cutLegend = document.getElementById("mapCutLegend");
+  if (cutLegend) cutLegend.hidden = blind;
   for (const c of cuts) {
-    const arc = L.polyline(c.latlngs, { color: CONF_COLOR[c.conf] || "#8b0000",
-      weight: c.conf === "confirmed" ? 6 : 5,
-      opacity: c.conf === "confirmed" ? .95 : c.conf === "artifact" ? .4 : .7 }).addTo(cutsLayer);
+    const arc = L.polyline(c.latlngs, blind
+      ? { color: "#c2571f", weight: 5, opacity: .8 }
+      : { color: CONF_COLOR[c.conf] || "#8b0000",
+          weight: c.conf === "confirmed" ? 6 : 5,
+          opacity: c.conf === "confirmed" ? .95 : c.conf === "artifact" ? .4 : .7 }).addTo(cutsLayer);
     arc.bindPopup(ratingBlind()
       ? `<b>Skipped section</b><br>at km ${(c.km / 1000).toFixed(1)} of course<br>Rate this situation in the panel.`
       : `<b>Skipped section</b> <span style="color:${CONF_COLOR[c.conf]}">${c.conf}</span><br>at km ${(c.km / 1000).toFixed(1)} of course<br>` +
@@ -987,7 +997,8 @@ function drawTrack(rider, pts, entry, tol) {
       const i = Math.round((start + end) / 2);
       const p = pts[i];
       L.popup({ maxWidth: Math.min(320, Math.max(220, window.innerWidth * 0.85)) }).setLatLng(e.latlng).setContent(
-        `<b>${rider.name}</b> (${sourceLabel(sourceOf(rider))})<br>${fmtT(p[3])}<br>km ${((entry.s[i]) / 1000).toFixed(1)} on course<br>` +
+        (ratingBlind() ? `<b>Rider</b><br>` : `<b>${rider.name}</b> (${sourceLabel(sourceOf(rider))})<br>`) +
+        `${fmtT(p[3])}<br>km ${((entry.s[i]) / 1000).toFixed(1)} on course<br>` +
         `deviation: ${Math.round(devs[i])} m` +
         (p[4] != null ? `<br>speed: ${p[4]} km/h` : "")).openOn(map);
     });
@@ -1519,7 +1530,18 @@ function writeRating(id, rec) {
   try { if (window.localStorage) window.localStorage.setItem(ratingKey(id), JSON.stringify(rec)); }
   catch (e) { /* storage blocked: rating lives for this session only */ }
 }
-function ratingOf(sample) { return readRating(sample.sample_id); }
+function ratingPin(sample) {
+  return { event: sample.event, rider_bib: sample.rider_bib, km: sample.cut.km, arc: sample.cut.arc };
+}
+function ratingOf(sample) {
+  const rec = readRating(sample.sample_id);
+  if (!rec) return null;
+  // stale-entry guard: a stored rating whose pin no longer matches this
+  // sample (queue regenerated, ids renumbered) must not be misapplied
+  if (rec.event && (rec.event !== sample.event || String(rec.rider_bib) !== String(sample.rider_bib) ||
+      rec.km !== sample.cut.km || rec.arc !== sample.cut.arc)) return null;
+  return rec;
+}
 function firstUnrated(samples) {
   const i = samples.findIndex(s => !ratingOf(s));
   return i < 0 ? samples.length - 1 : i;
@@ -1535,14 +1557,18 @@ function findCutFor(sample) {
   const entry = entryOf(currentRider, sourceOf(currentRider));
   return entry.cov.cuts.find(c => Math.round(c.km) === Math.round(sample.cut.km)) || null;
 }
+let ratingSeq = 0;   // monotonic guard: rapid navigation must not let a
+                     // slow stale load overwrite the newest sample
 async function showRatingSample(idx) {
   const st = ratingState;
   if (!st || !st.samples.length) return;
+  const seq = ++ratingSeq;
   st.idx = Math.max(0, Math.min(st.samples.length - 1, idx));
   const sample = st.samples[st.idx];
   const statusEl = document.getElementById("ratingStatus");
   if (statusEl) statusEl.textContent = `Loading ${sample.event}…`;
   await selectEvent(sample.event);
+  if (seq !== ratingSeq) return;   // superseded by a newer navigation
   const rider = (event.riders || []).find(r => String(r.bib) === String(sample.rider_bib));
   if (!rider) {
     if (statusEl) statusEl.textContent = `Rider #${sample.rider_bib} not found in ${sample.event}.`;
@@ -1614,23 +1640,35 @@ function renderRatingPanel() {
   if (noteEl && document.activeElement !== noteEl) noteEl.value = rated ? (rated.note || "") : "";
   const reveal = document.getElementById("ratingReveal");
   if (reveal) {
-    if (rated) {
+    if (st.revealed && rated) {
       reveal.hidden = false;
       const c = sample.cut;
       reveal.textContent = `Revealed: ${sample.rider_name} (#${sample.rider_bib}) · ${c.conf} · road ${c.roadFrac}% · saved ${c.saved} m · depth ${c.depth} m · max gap ${c.maxDt} s`;
     } else reveal.hidden = true;
   }
+  const revealBtn = document.getElementById("ratingRevealBtn");
+  if (revealBtn) revealBtn.hidden = st.revealed || !rated || !rated.label;
 }
 function saveRating(patch) {
   const st = ratingState;
   if (!st) return;
   const sample = st.samples[st.idx];
   const cur = ratingOf(sample) || { label: null, confidence: null, tags: [], note: "" };
-  const rec = { ...cur, ...patch, rated_at: new Date().toISOString() };
+  // once revealed, the label is locked — confidence/tags/note stay editable,
+  // but the pre-reveal label cannot be changed with the verdict on screen
+  if (st.revealed && cur.label && patch.label && patch.label !== cur.label) return;
+  const rec = { ...cur, ...patch, ...ratingPin(sample), rated_at: new Date().toISOString() };
   writeRating(sample.sample_id, rec);
-  // reveal only once a label exists — confidence/tags/note alone must not
-  // unblind the verdict before the label is chosen
-  if (rec.label) st.revealed = true;
+  renderRatingPanel();
+}
+function revealRating() {
+  const st = ratingState;
+  if (!st) return;
+  st.revealed = true;
+  // re-render blind-sensitive map layers (cut styling, legend, rider list)
+  const ridersWrap = document.getElementById("ridersWrap");
+  if (ridersWrap) ridersWrap.hidden = false;
+  if (currentRider) redraw();
   renderRatingPanel();
 }
 function exportRatings() {
@@ -1647,7 +1685,7 @@ function exportRatings() {
       ...r,
     });
   }
-  const payload = { exported_at: new Date().toISOString(), rater: "owner", ratings };
+  const payload = { exported_at: new Date().toISOString(), rater: "owner", detector_hash: ratingState.detectorHash || null, ratings };
   const blob = new Blob([JSON.stringify(payload, null, 1)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1666,11 +1704,25 @@ function importRatings(file) {
     catch (e) { setStatus(`Import failed: not valid JSON (${e.message}).`); return; }
     const ratings = Array.isArray(data) ? data : data.ratings;
     if (!Array.isArray(ratings)) { setStatus("Import failed: no ratings array found."); return; }
-    const known = new Set((ratingState ? ratingState.samples : []).map(s => s.sample_id));
+    // Match primarily by the situation pin (event, bib, km, arc) so ratings
+    // survive sample_id renumbering; fall back to sample_id only for
+    // pre-pinning exports, and only when the pin is absent or compatible.
+    const samples = ratingState ? ratingState.samples : [];
+    const byPin = new Map(samples.map(s => [`${s.event}|${s.rider_bib}|${s.cut.km}|${s.cut.arc}`, s]));
+    const byId = new Map(samples.map(s => [s.sample_id, s]));
     let imported = 0, skipped = 0;
     for (const r of ratings) {
-      if (!r || !r.sample_id || !known.has(r.sample_id)) { skipped++; continue; }
-      writeRating(r.sample_id, {
+      if (!r) { skipped++; continue; }
+      let target = null;
+      if (r.event) target = byPin.get(`${r.event}|${r.rider_bib}|${r.km}|${r.arc}`) || null;
+      if (!target && r.sample_id) {
+        const cand = byId.get(r.sample_id);
+        if (cand && (!r.event || (r.event === cand.event && String(r.rider_bib) === String(cand.rider_bib) &&
+            r.km === cand.cut.km && r.arc === cand.cut.arc))) target = cand;
+      }
+      if (!target) { skipped++; continue; }
+      writeRating(target.sample_id, {
+        ...ratingPin(target),
         label: r.label ?? null, confidence: r.confidence ?? null,
         tags: Array.isArray(r.tags) ? r.tags : [], note: r.note || "",
         rated_at: r.rated_at || new Date().toISOString(),
@@ -1678,7 +1730,7 @@ function importRatings(file) {
       imported++;
     }
     setStatus(`Imported ${imported} rating${imported === 1 ? "" : "s"}` +
-      (skipped ? ` (${skipped} skipped: unknown sample_id)` : "") + ".");
+      (skipped ? ` (${skipped} skipped: no matching sample)` : "") + ".");
     if (ratingState && ratingState.samples.length)
       showRatingSample(firstUnrated(ratingState.samples));
   }).catch(e => setStatus(`Import failed: could not read file (${e.message}).`));
@@ -1700,6 +1752,8 @@ function initRating() {
   if (nextU) nextU.onclick = () => showRatingSample(nextUnratedFrom(ratingState.samples, ratingState.idx));
   const exp = document.getElementById("ratingExport");
   if (exp) exp.onclick = exportRatings;
+  const revBtn = document.getElementById("ratingRevealBtn");
+  if (revBtn) revBtn.onclick = revealRating;
   const impBtn = document.getElementById("ratingImportBtn");
   const impInput = document.getElementById("ratingImport");
   if (impBtn && impInput) impBtn.onclick = () => impInput.click();
@@ -1722,7 +1776,7 @@ function initRating() {
     .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(queue => {
       const samples = (queue.samples || []).filter(s => s && s.sample_id && s.event && s.cut);
-      ratingState = { samples, idx: 0, revealed: false };
+      ratingState = { samples, idx: 0, revealed: false, detectorHash: queue.detector_hash || null };
       const controls = document.getElementById("ratingControls");
       if (controls) controls.hidden = false;
       if (!samples.length) {
