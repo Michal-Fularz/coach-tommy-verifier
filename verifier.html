@@ -1326,8 +1326,9 @@ function ensureEvent(name) {
 async function selectEvent(name, opts) {
   const hideStage = !opts || opts.hideStage !== false;
   // re-picking the already-loaded event just returns to stage 2,
-  // keeping the selected rider and rendered track
-  if (hideStage && event && event.name === name) { hideStage1(); return; }
+  // keeping the selected rider and rendered track; bump loadSeq so any
+  // in-flight load for another event cannot overwrite this view
+  if (hideStage && event && event.name === name) { loadSeq++; hideStage1(); return; }
   const seq = ++loadSeq;   // ignore stale loads if the user switches mid-load
   const ev = await ensureEvent(name).catch(e => {
     if (seq === loadSeq) {
@@ -1542,14 +1543,17 @@ function ratingOf(sample) {
       rec.km !== sample.cut.km || rec.arc !== sample.cut.arc)) return null;
   return rec;
 }
+// a sample counts as rated only once it has a label — confidence/tags/note
+// written before labeling must not skip it or unblind it on revisit
+function isRated(sample) { const r = ratingOf(sample); return !!(r && r.label); }
 function firstUnrated(samples) {
-  const i = samples.findIndex(s => !ratingOf(s));
+  const i = samples.findIndex(s => !isRated(s));
   return i < 0 ? samples.length - 1 : i;
 }
 function nextUnratedFrom(samples, from) {
   for (let k = 1; k <= samples.length; k++) {
     const i = (from + k) % samples.length;
-    if (!ratingOf(samples[i])) return i;
+    if (!isRated(samples[i])) return i;
   }
   return from;
 }
@@ -1574,7 +1578,7 @@ async function showRatingSample(idx) {
     if (statusEl) statusEl.textContent = `Rider #${sample.rider_bib} not found in ${sample.event}.`;
     return;
   }
-  st.revealed = !!ratingOf(sample);
+  st.revealed = !!(ratingOf(sample) || {}).revealed;
   // while blind, the rider list itself leaks identity + verdict dots
   const ridersWrap = document.getElementById("ridersWrap");
   if (ridersWrap) ridersWrap.hidden = ratingBlind();
@@ -1590,7 +1594,7 @@ function renderRatingPanel() {
   if (!st) return;
   const sample = st.samples[st.idx];
   const rated = ratingOf(sample);
-  const nRated = st.samples.filter(s => ratingOf(s)).length;
+  const nRated = st.samples.filter(s => isRated(s)).length;
   const setText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
   setText("ratingStatus", `Sample ${st.idx + 1} / ${st.samples.length}`);
   setText("ratingCount", `${nRated} rated`);
@@ -1665,6 +1669,9 @@ function revealRating() {
   const st = ratingState;
   if (!st) return;
   st.revealed = true;
+  const sample = st.samples[st.idx];
+  const cur = ratingOf(sample);
+  if (cur) writeRating(sample.sample_id, { ...cur, revealed: true });
   // re-render blind-sensitive map layers (cut styling, legend, rider list)
   const ridersWrap = document.getElementById("ridersWrap");
   if (ridersWrap) ridersWrap.hidden = false;
@@ -1704,27 +1711,37 @@ function importRatings(file) {
     catch (e) { setStatus(`Import failed: not valid JSON (${e.message}).`); return; }
     const ratings = Array.isArray(data) ? data : data.ratings;
     if (!Array.isArray(ratings)) { setStatus("Import failed: no ratings array found."); return; }
-    // Match primarily by the situation pin (event, bib, km, arc) so ratings
-    // survive sample_id renumbering; fall back to sample_id only for
-    // pre-pinning exports, and only when the pin is absent or compatible.
+    // Match by sample_id first when its pin agrees (preserves exact pass
+    // identity, incl. blind re-rate pairs sharing one pin); otherwise fall
+    // back to the pin, choosing the sample with matching is_rerate.
     const samples = ratingState ? ratingState.samples : [];
-    const byPin = new Map(samples.map(s => [`${s.event}|${s.rider_bib}|${s.cut.km}|${s.cut.arc}`, s]));
+    const byPin = new Map();
+    for (const s of samples) {
+      const k = `${s.event}|${s.rider_bib}|${s.cut.km}|${s.cut.arc}`;
+      if (!byPin.has(k)) byPin.set(k, []);
+      byPin.get(k).push(s);
+    }
     const byId = new Map(samples.map(s => [s.sample_id, s]));
+    const pinMatches = (r, s) => r.event === s.event && String(r.rider_bib) === String(s.rider_bib) &&
+      r.km === s.cut.km && r.arc === s.cut.arc;
     let imported = 0, skipped = 0;
     for (const r of ratings) {
       if (!r) { skipped++; continue; }
       let target = null;
-      if (r.event) target = byPin.get(`${r.event}|${r.rider_bib}|${r.km}|${r.arc}`) || null;
-      if (!target && r.sample_id) {
+      if (r.sample_id) {
         const cand = byId.get(r.sample_id);
-        if (cand && (!r.event || (r.event === cand.event && String(r.rider_bib) === String(cand.rider_bib) &&
-            r.km === cand.cut.km && r.arc === cand.cut.arc))) target = cand;
+        if (cand && (!r.event || pinMatches(r, cand))) target = cand;
+      }
+      if (!target && r.event) {
+        const cands = byPin.get(`${r.event}|${r.rider_bib}|${r.km}|${r.arc}`) || [];
+        target = cands.find(s => !!s.is_rerate === !!r.is_rerate) || cands[0] || null;
       }
       if (!target) { skipped++; continue; }
       writeRating(target.sample_id, {
         ...ratingPin(target),
         label: r.label ?? null, confidence: r.confidence ?? null,
         tags: Array.isArray(r.tags) ? r.tags : [], note: r.note || "",
+        revealed: !!r.label,
         rated_at: r.rated_at || new Date().toISOString(),
       });
       imported++;
