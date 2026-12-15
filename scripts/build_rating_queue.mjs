@@ -6,12 +6,17 @@
 // constants + courseCumulative..analyze block), so samples cannot drift
 // from production behavior. Does NOT change any matching logic.
 //
-// Strata (target 150 unique samples, then ~15% blind re-rates appended):
-//   probable   40  roadFrac >= 80
-//   uncertain  40  40 <= roadFrac < 80
-//   artifact   40  20 <= roadFrac < 40, or depth >= 30 m (near-boundary only)
-//   hotspot    20  one per >=5-rider cluster (probable+uncertain pool)
-//   fill       10  largest-depth uncertain cuts not yet picked
+// Strata (target 150 unique samples, then ~15% blind re-rates interleaved).
+// Two populations, per docs/review §7b (owner decision 2026-12-15):
+//   corner-like  — plausible ridden shortcuts (chord < 500 m, saved <= arc,
+//                  maxDt <= 120 s): the cases Layer 1/2 must judge.
+//   control      — artefact-profile cuts (saved > arc, chord >= 500 m, or
+//                  maxDt > 120 s): dropout/wrap/abandon situations the
+//                  detector must NOT flag as cuts. Kept deliberately as
+//                  regression controls — scripts/check_rating_regression.mjs
+//                  verifies the detector still rejects them.
+// Within corner-like: probable 35 / uncertain 35 / artifact-boundary 20 /
+// hotspot 15 / fill 5. Controls: 40 (10 per artefact subclass).
 // Caps: max 2 samples per rider, max 30 per event. Deterministic: fixed
 // sort keys + seeded mulberry32 (same PRNG as checks/reconstruct.test.mjs).
 // Paired 1 s subset: SKIPPED — no 1 s uploads exist in the repo.
@@ -54,7 +59,7 @@ const TAGS = {
   pyra_trail_2026_150km: 'pyra150', pyra_trail_2026_300km: 'pyra300',
   brevet_niepodleglosci_2026_108: 'brevet108',
 };
-const TARGETS = { probable: 40, uncertain: 40, artifact: 40, hotspot: 20, fill: 10 };
+const TARGETS = { probable: 35, uncertain: 35, artifact: 20, hotspot: 15, fill: 5, control: 40 };
 const TARGET_TOTAL = 150, MAX_PER_RIDER = 2, MAX_PER_EVENT = 30, RERATE_FRAC = 0.15;
 
 function mulberry32(seed) {
@@ -148,24 +153,31 @@ const tie = (a, b) => a.event.localeCompare(b.event) || a.rider_bib.localeCompar
 const byDepthDesc = (a, b) => b.depth - a.depth || b.saved - a.saved || tie(a, b);
 const bySavedDesc = (a, b) => b.saved - a.saved || b.depth - a.depth || tie(a, b);
 
-// 1) probable: roadFrac >= 80 — spread across roadFrac/saved/depth bands
-const probablePool = pool.filter(c => c.roadFrac >= 80);
+// Populations (docs/review §7b): corner-like = plausible ridden shortcut;
+// control = artefact-profile (dropout/wrap/abandon) the detector must reject.
+const isCornerLike = c => c.chord < 500 && c.saved <= c.arc && c.maxDt <= 120;
+const isControl = c => !isCornerLike(c);
+const controlSub = c => c.saved > c.arc ? 'saved>arc'
+  : c.chord >= 500 ? 'long-chord' : 'long-gap';
+
+// 1) probable: roadFrac >= 80, corner-like — spread across bands
+const probablePool = pool.filter(c => c.roadFrac >= 80 && isCornerLike(c));
 spreadPick(probablePool, TARGETS.probable, 'probable', (a, b) =>
   band(b.roadFrac, [90, 95, 100]) - band(a.roadFrac, [90, 95, 100]) || byDepthDesc(a, b));
-// 2) uncertain: 40 <= roadFrac < 80 — prefer near-boundary + deep cuts
-const uncertainPool = pool.filter(c => c.roadFrac >= 40 && c.roadFrac < 80);
+// 2) uncertain: 40 <= roadFrac < 80, corner-like — near-boundary + deep
+const uncertainPool = pool.filter(c => c.roadFrac >= 40 && c.roadFrac < 80 && isCornerLike(c));
 spreadPick(uncertainPool, TARGETS.uncertain, 'uncertain', (a, b) =>
   Math.abs(a.roadFrac - 60) - Math.abs(b.roadFrac - 60) || byDepthDesc(a, b));
-// 3) artifact near the boundary: 20 <= roadFrac < 40, or depth >= 30 m
-const artifactPool = pool.filter(c => c.roadFrac < 40 && (c.roadFrac >= 20 || c.depth >= 30));
+// 3) artifact near the boundary: 20 <= roadFrac < 40, or depth >= 30 m, corner-like
+const artifactPool = pool.filter(c => c.roadFrac < 40 && (c.roadFrac >= 20 || c.depth >= 30) && isCornerLike(c));
 spreadPick(artifactPool, TARGETS.artifact, 'artifact', (a, b) =>
   b.depth - a.depth || Math.abs(a.roadFrac - 30) - Math.abs(b.roadFrac - 30) || tie(a, b));
-// 4) hotspots: cluster probable+uncertain cuts by rounded km (200 m arc)
-//    within an event; clusters with >= 5 distinct riders, largest first,
-//    one sample per cluster (deepest cut in the cluster).
+// 4) hotspots: cluster corner-like probable+uncertain cuts by rounded km
+//    (200 m arc) within an event; clusters with >= 5 distinct riders,
+//    largest first, one sample per cluster (deepest cut in the cluster).
 const clusters = new Map();
 for (const c of pool) {
-  if (c.roadFrac < 40) continue;
+  if (c.roadFrac < 40 || !isCornerLike(c)) continue;
   const ck = `${c.event}|${Math.round(c.km / 200)}`;
   if (!clusters.has(ck)) clusters.set(ck, []);
   clusters.get(ck).push(c);
@@ -180,17 +192,24 @@ for (const h of hotspots) {
   const reps = h.list.slice().sort(byDepthDesc);
   for (const rep of reps) if (tryPick(rep, 'hotspot')) { hotspotGot++; break; }
 }
-// 5) fill: largest-depth uncertain cuts not yet picked
-const fillPool = pool.filter(c => c.roadFrac >= 40 && c.roadFrac < 80).sort(byDepthDesc);
+// 5) fill: largest-depth corner-like uncertain cuts not yet picked
+const fillPool = pool.filter(c => c.roadFrac >= 40 && c.roadFrac < 80 && isCornerLike(c)).sort(byDepthDesc);
 let fillGot = 0;
 for (const c of fillPool) {
   if (fillGot >= TARGETS.fill) break;
   if (tryPick(c, 'fill')) fillGot++;
 }
+// 6) controls: artefact-profile cuts, ~equal per subclass (saved>arc /
+//    long-chord / long-gap) — regression controls, must stay rejected.
+const controlPool = pool.filter(isControl);
+const perSub = Math.ceil(TARGETS.control / 3);
+for (const sub of ['saved>arc', 'long-chord', 'long-gap']) {
+  spreadPick(controlPool.filter(c => controlSub(c) === sub), perSub, 'control', bySavedDesc);
+}
 // backfill any shortfall (e.g. a stratum exhausted by caps) with the deepest
-// remaining probable/uncertain cuts, so the total stays at target
+// remaining corner-like cuts, so the total stays at target
 if (picked.length < TARGET_TOTAL) {
-  const rest = pool.filter(c => c.roadFrac >= 40).sort(bySavedDesc);
+  const rest = pool.filter(isCornerLike).sort(bySavedDesc);
   for (const c of rest) {
     if (picked.length >= TARGET_TOTAL) break;
     tryPick(c, 'fill');
@@ -268,6 +287,9 @@ console.log('\n=== rating queue summary ===');
 console.log(`unique samples: ${unique} (target ${TARGET_TOTAL}), re-rates: ${rerateSrc.length}, total in queue: ${samples.length}`);
 console.log(`detector_hash: ${detectorHash}`);
 console.log('per stratum:', JSON.stringify(countBy(picked, c => c.stratum)));
+console.log('populations: corner-like', picked.filter(isCornerLike).length,
+  '/ control', picked.filter(isControl).length,
+  JSON.stringify(countBy(picked.filter(isControl), controlSub)));
 console.log('per event:', JSON.stringify(countBy(picked, c => c.event)));
 console.log('per conf:', JSON.stringify(countBy(picked, c => c.conf)));
 console.log(`hotspot clusters found (>=5 riders): ${hotspots.length}; used: ${hotspotGot}`);
