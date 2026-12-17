@@ -167,6 +167,25 @@ test('missing event bundle keeps the current view and is retryable', async () =>
   assert.ok(!sb.window.VERIFIER_EVENT_NAMES.includes('nonexistent_event'));
 });
 
+test('optional layers default off without location; URL parsing is explicit', async () => {
+  const sb = makeSandbox();
+  await until(() => state(sb).event);
+  const layers = JSON.parse(vm.runInContext('JSON.stringify(LAYERS)', sb));
+  assert.deepEqual(layers, { mapVeto: false, grouping: false },
+    'normal mode must not enable optional layers');
+  // URL parsing lives before the Layer-2 runtime block. Evaluate just that
+  // block with a browser-like location to pin the ?layers= contract.
+  const start = APP_CODE.indexOf('const LAYERS = {');
+  const end = APP_CODE.indexOf('// Layer 2 runtime state');
+  assert.ok(start >= 0 && end > start, 'layer preamble exists');
+  const preamble = APP_CODE.slice(start, end);
+  const parsed = vm.runInNewContext(
+    preamble + '\n;JSON.stringify(LAYERS);',
+    { location: { search: '?layers=map,grouping' }, URLSearchParams,
+      console: { warn() {} } });
+  assert.deepEqual(JSON.parse(parsed), { mapVeto: true, grouping: true });
+});
+
 test('event visibility: defaults shown by default, full list via config data', async () => {
   const sb = makeSandbox();
   // events.js is the published data layer (LOCAL_ONLY_EVENTS excluded)
