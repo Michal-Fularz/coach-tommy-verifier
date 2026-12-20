@@ -1168,6 +1168,8 @@ async function showRatingSample(idx) {
   if (statusEl) statusEl.textContent = `Loading ${sample.event}…`;
   const factsEl = document.getElementById("ratingFacts");
   if (factsEl) factsEl.hidden = true;
+  const revealBtn = document.getElementById("ratingRevealBtn");
+  if (revealBtn) revealBtn.hidden = true;
   await selectEvent(sample.event);
   if (seq !== ratingSeq) return;   // superseded by a newer navigation
   const rider = (event.riders || []).find(r => String(r.bib) === String(sample.rider_bib));
@@ -1296,7 +1298,7 @@ function saveRating(patch) {
 }
 function revealRating() {
   const st = ratingState;
-  if (!st) return;
+  if (!st || st.loading) return;
   st.revealed = true;
   const sample = st.samples[st.idx];
   const cur = ratingOf(sample);

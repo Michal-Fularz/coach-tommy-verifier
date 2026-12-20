@@ -244,7 +244,7 @@ In cut popups, any cut with `maxDt > 120 s` is explicitly marked
 Every algorithm check runs locally with no external packages (Node + Python 3):
 
 ```sh
-node --test checks/load.test.mjs checks/layer0.test.mjs
+node --test checks/load.test.mjs checks/layer0.test.mjs checks/rating.test.mjs
 node checks/reconstruct.test.mjs
 python3 checks/test_fit_reader.py
 python3 -m unittest checks.test_corridor

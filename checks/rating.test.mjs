@@ -163,11 +163,12 @@ test('saveRating/importRatings preserve revealed=false and warn on detector_hash
   assert.doesNotMatch(getEl('ratingImportStatus').textContent, /mismatch/i);
 });
 
-test('saveRating ignores edits while loading and renderRatingPanel shows live drift when fields differ', () => {
+test('saveRating and revealRating ignore edits while loading and renderRatingPanel shows live drift when fields differ', () => {
   const { sb, storage, getEl, setState, patchState } = makeRatingSandbox();
   setState({ samples: [SAMPLE], idx: 0, revealed: false, loading: true, targetCut: null, liveCut: null, detectorHash: 'h1' });
-  vm.runInContext('saveRating({ label: "Clear cut" });', sb);
+  vm.runInContext('saveRating({ label: "Clear cut" }); revealRating();', sb);
   assert.equal(storage.size, 0, 'loading guard must block writes');
+  assert.equal(vm.runInContext('ratingState.revealed', sb), false, 'loading guard must block reveal');
 
   // Revealed live cut with same arc but different conf/roadFrac must surface drift note.
   patchState({ loading: false, revealed: true, liveCut: { ...SAMPLE.cut, conf: 'uncertain', roadFrac: 62, saved: 200 } });
