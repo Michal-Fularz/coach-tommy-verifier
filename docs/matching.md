@@ -1,11 +1,14 @@
 # How matching works
 
 This document explains how the verifier analyzes a rider's GPS track and detects
-corner cuts — first in plain language (**Overview**), then with every formula,
-threshold, and edge case (**Technical details**).
+corner cuts — first in plain language (**Overview**), then with **what is
+actually enabled today vs. rejected/offline**, every formula, threshold, and
+edge case (**Technical details**), and **how to verify the algorithms yourself**.
 
-All numbers in the technical section come directly from `verifier.html`;
-change them there if you change them here.
+All matching code lives in one shared file,
+[`src/matching.js`](../src/matching.js) (loaded by both `verifier.html` and
+every Node check/script — no build step). Change constants there if you change
+them here.
 
 ---
 
@@ -16,7 +19,7 @@ When checking whether a rider rode the whole course or cut a corner, simple
 GPX noise, crossing loops, and 30-second live-tracker gaps make riders jump
 backwards or cut curves on paper even when they stayed on the road.
 
-The verifier avoids that in four plain-English steps:
+The verifier avoids that in five plain-English steps:
 
 1. **Match the whole ride in sequence, not point by point.** Inspired by the
    classic **Newson & Krumm (2009)** map-matching paper, the verifier balances
@@ -31,24 +34,55 @@ The verifier avoids that in four plain-English steps:
    of trusting matched progress alone, it traces the rider's actual path
    between GPS points and marks route segments covered only if the rider came
    within 30 m. Any skipped stretch where the rider saved significant distance
-   is flagged as a candidate cut.
-4. **Tell real shortcuts apart from GPS shortcuts.** A ~30 s tracker straight-lines
-   curves, drawing a chord straight across trees or fields. To distinguish a
-   real shortcut from a sparse-GPS artifact, the verifier checks the middle of
-   the bypass against OpenStreetMap roads and checks how frequently fixes were
-   recorded:
-   - **Confirmed (dark red):** follows a real road *and* has dense GPS fixes.
-   - **Potential (light orange):** either follows a road with sparse ~30 s
-     fixes (*probable*), crosses terrain with no road (*artifact*), or sits
-     in between (*uncertain*) — always check these manually, or upload a 1 s
+   becomes a candidate cut.
+4. **Reject impossible detector glitches (Layer 0).** Before reporting any cut,
+   sanity checks filter out impossible jumps caused by loop crossings, GPS
+   teleports, or bracket overshoot — e.g., you cannot save more meters than the
+   entire skipped section, you cannot teleport along the course faster than
+   30 m/s, and a gap of more than 2 minutes without a GPS fix is treated as a
+   signal dropout, not a probable shortcut.
+5. **Tell real shortcuts apart from GPS shortcuts.** A ~30 s tracker
+   straight-lines curves, drawing a chord straight across trees or fields. To
+   distinguish a real shortcut from a sparse-GPS artifact, the verifier checks
+   the middle of the bypass against OpenStreetMap roads and checks how
+   frequently fixes were recorded:
+   - **Confirmed (dark red):** follows a real road *and* has dense GPS fixes
+     (at most 10 s between fixes inside the cut).
+   - **Potential (light orange):** follows a road with sparse ~30 s fixes
+     (*probable*), sits in between (*uncertain*), or has no road / a >2 min
+     signal dropout (*artifact*) — always check manually, or upload a 1 s
      Strava GPX/TCX in the sidebar for a definitive answer.
+
+### What is actually enabled today (vs. rejected / offline)
+
+There are **no hidden layers or experimental flags** running in `verifier.html`:
+
+| Layer | Status | What it does |
+|---|---|---|
+| **HMM matching + coverage + Layer-0 invariants** | **Production** (`src/matching.js`) | Matches track, finds skipped arcs, enforces physical sanity rules, classifies confidence |
+| **Layer 1 — OSM road-graph veto** | **Rejected (offline script only)** | `scripts/prototype_map_veto.mjs`. Vetoed 19/42 controls but also rejected valid cuts on unmapped paths / 10 m snap margins. Removed `?layers=map` flag from `verifier.html`. |
+| **Layer 1 — Water barrier check** | **Rejected (offline probe only)** | A path made of OSM roads cannot cross water away from a road crossing; chord-based checks misfire on road bends around lakes/rivers. |
+| **Layer 2 — Crowd hotspot grouping** | **Offline course-audit only** | `scripts/prototype_hotspots.mjs`. 96.8% of clusters were shared turns/bends (mostly 30 s straightlining artifacts), not cheating evidence. Removed `?layers=grouping` from `verifier.html`. |
+
+```mermaid
+flowchart LR
+    A["GPS fixes<br/>(platform or 1 s upload)"] --> B["HMM Viterbi match<br/>(1D course polyline)"]
+    B --> C["Deviation series<br/>(median-5 + Otsu T)"]
+    B --> D["Actual-path coverage<br/>(30 m tolerance)"]
+    D --> E["Uncovered runs >= 50 m<br/>+ bracketFixes (loop-safe)"]
+    E --> F["Layer-0 sanity gate<br/>saved <= arc, path <= 15 m/s,<br/>progress <= 30 m/s"]
+    F -->|pass| G["Road check (mid 60%, 45 m)<br/>+ max fix gap (maxDt)"]
+    F -->|fail| H["Dropped (bug / wrap)"]
+    G --> I["confirmed / probable /<br/>uncertain / artifact"]
+```
 
 ---
 
 ## Technical details
 
-The pipeline per rider: **GPX points → HMM map matching → deviation series →
-smoothing → adaptive threshold → coverage → cut detection → confidence**.
+The pipeline per rider (all implemented in `src/matching.js`): **GPX points →
+HMM map matching → deviation series → smoothing → adaptive threshold →
+coverage → `bracketFixes` → Layer-0 sanity gate → confidence**.
 
 ### Inputs
 
@@ -133,22 +167,36 @@ spanning matched progress alone would mark corner cuts as covered, because a
 cut chord's projections bracket the skipped arc. Coverage sums into the
 "Course coverage" percentage (covered arc length / course length).
 
-### 4. Cut detection
+### 4. Cut detection & Layer-0 invariants
 
 Uncovered runs of consecutive course segments are candidate cuts. A run
 becomes a reported cut when all of the following hold:
 
 1. The uncovered course arc is at least **50 m** (`CUT_MIN_ARC`) — shorter
    gaps are GPS noise.
-2. Bracketing fixes exist: the last fix matched at or before the gap start
-   (+5 m slack), and a later fix matched at or after the gap end. The scan
-   is in time order, because `s` is **not** globally sorted — tracks open
-   with pre-start standing near the finish area, so arc position ≈ course
-   end at the start of the recording.
+2. **Loop-safe bracketing (`bracketFixes`)**: find the *earliest* fix `i1`
+   matched at or after the gap end (`s[i1] >= cum[j2]`) *only after* seeing at
+   least one prior fix at or before the gap start (`s[i] <= cum[j] + 5`). Then
+   walk `i0` backward from `i1 - 1` to the nearest fix with
+   `s[i0] <= cum[j] + 5`. Because `s` is not globally sorted (pre-start
+   standing near the finish area, crossing loops, post-abandon returns to
+   start), this prevents bracketing a gap with fixes from a different visit to
+   the same location.
 3. The ridden path between those fixes is at least **15 m**
    (`CUT_MIN_PATH`) — fixes must actually differ.
-4. The skipped course arc exceeds **1.2 ×** the ridden path (`CUT_RATIO`) —
-   the rider saved distance by leaving the course.
+4. The matched progress jump exceeds **1.2 ×** the ridden path (`CUT_RATIO`) —
+   the rider saved at least ~17% relative to the matched arc jump.
+5. **Layer-0 physical sanity gate (bug-class invariants, no threshold tuning):**
+   - **`saved <= arc`** (`arcJump - pathLen <= arc`): you cannot save more
+     meters than the entire skipped section. Rejects HMM loop-wraps (e.g.
+     skipping 180 km while reporting 314 km saved) and dense bracket overshoot
+     (e.g. 5 s cut with 206 m saved on a 133 m arc).
+   - **`pathLen / durGap <= 15 m/s`** (`CUT_MAX_PATH_SPEED`): rejects
+     impossible ridden ground speed (54 km/h average over the gap).
+   - **`arcJump / durGap <= 30 m/s`** (`CUT_MAX_PROGRESS_SPEED`): rejects
+     HMM teleports across loops even when the rider barely moved (`pathLen`
+     is tiny), while keeping fast descents and switchback cuts (108 km/h
+     course-progress ceiling).
 
 Each reported cut records the skipped arc length, meters saved
 (`arcJump − pathLen`), and the **depth**: for sampled points along the
@@ -169,23 +217,50 @@ on road throughout. The 45 m tolerance exists because tracker fixes can sit
 up to ~40 m off OSM geometry in the field; chords over forest with no road
 run 100 m+ away.
 
-**Fix cadence** — the largest time gap between fixes inside the cut. The
-tracking platform drops to ~30 s updates on long stretches, which makes
-straight-lined corners ambiguous: with one fix per 30 s, "the rider followed
-the curve" and "the rider cut it" are indistinguishable.
+**Fix cadence (`maxDt`)** — the largest time gap (in seconds without a GPS
+fix) between consecutive fixes inside the cut. Tracking platforms drop to
+~30 s updates on long stretches (even on 5 s events like Zimowy Szwung 2026),
+making straight-lined corners ambiguous; gaps above **120 s** (`CUT_MAX_DT`,
+over 2 minutes without signal) are tracker dropouts, not probable shortcuts.
 
 Combining the two:
 
 | Condition | Class |
 |---|---|
 | Chord between bracketing fixes < 30 m | `artifact` (no real movement) |
-| Road fraction ≥ 80 % **and** max fix gap ≤ 10 s | `confirmed` |
-| Road fraction ≥ 80 % **and** sparse fixes | `probable` |
+| Longest gap without signal `maxDt > 120 s` (`CUT_MAX_DT`) | `artifact` (signal dropout) |
+| Road fraction ≥ 80 % **and** `maxDt ≤ 10 s` | `confirmed` |
+| Road fraction ≥ 80 % **and** sparse fixes (`10 s < maxDt ≤ 120 s`) | `probable` |
 | Road fraction < 40 % (no road under the path) | `artifact` (straightlined curve) |
 | Otherwise | `uncertain` |
 
 `confirmed` renders dark red; `probable`, `uncertain` and `artifact` render
 as light orange "potential — check manually" (artifact at lower opacity).
+In cut popups, any cut with `maxDt > 120 s` is explicitly marked
+`(signal gap → artifact)`.
+
+### How to verify the algorithms yourself
+
+Every algorithm check runs locally with no external packages (Node + Python 3):
+
+```sh
+node --test checks/load.test.mjs checks/layer0.test.mjs
+node checks/reconstruct.test.mjs
+python3 checks/test_fit_reader.py
+python3 -m unittest checks.test_corridor
+node scripts/check_rating_regression.mjs   # compares against frozen rating export
+```
+
+- `checks/layer0.test.mjs` — synthetic unit tests proving `bracketFixes`,
+  loop-wrap rejection, 5 s overshoot rejection, `maxDt > 120 s` dropout
+  downgrade, valid dense cut confirmation, and fast-descent/switchback
+  preservation.
+- `scripts/calibrate_downsample.mjs` — compares native 5 s ZS 2026 tracks with
+  30 s / 60 s downsampled versions to measure cadence sensitivity.
+- `verifier.html?rating=1` — blinded single-cut review mode (highlights the
+  active target cut, dims other cuts on the same rider, shows neutral scale
+  facts and hover timestamps on platform GPS dots, and falls back to drawing
+  queued geometry if a historical sample is no longer flagged by Layer 0).
 
 ### 6. Uploaded 1 s tracks
 

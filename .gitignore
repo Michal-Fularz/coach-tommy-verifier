@@ -11,3 +11,7 @@ reports/*
 *.mov
 # Downloaded KMZ cache written by data/events/zimowy_szwung_2024_*/export_tracks.py
 data/events/zimowy_szwung_2024_*/_event_course.kml
+# Local raw tracking downloads & editor/assistant state
+data/events/*/_raw_json/
+data/events/*/tracks-merged.json
+.commandcode/

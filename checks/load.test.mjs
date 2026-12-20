@@ -16,6 +16,7 @@ const html = readFileSync(join(root, 'verifier.html'), 'utf8');
 const m = html.match(/<script>\n("use strict";[\s\S]*)<\/script>/);
 if (!m) { console.error('cannot locate main inline script in verifier.html'); process.exit(1); }
 const APP_CODE = m[1];
+const MATCHING = readFileSync(join(root, 'src', 'matching.js'), 'utf8');
 const MANIFEST = readFileSync(join(root, 'data', 'app', 'events.js'), 'utf8');
 const CONFIG = readFileSync(join(root, 'data', 'app', 'event_config.js'), 'utf8');
 
@@ -78,6 +79,7 @@ function makeSandbox(delays = {}) {
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
+  vm.runInContext(MATCHING, sandbox);   // the static matching core <script> tag
   vm.runInContext(MANIFEST, sandbox);   // the static manifest <script> tag
   vm.runInContext(CONFIG, sandbox);     // the static visibility-config <script> tag
   vm.runInContext(APP_CODE, sandbox);   // runs init() -> selectEvent(names[0])
@@ -165,25 +167,6 @@ test('missing event bundle keeps the current view and is retryable', async () =>
   await sb.selectEvent('nonexistent_event');
   assert.equal(state(sb).event.name, NAMES[0]);   // previous event still rendered
   assert.ok(!sb.window.VERIFIER_EVENT_NAMES.includes('nonexistent_event'));
-});
-
-test('optional layers default off without location; URL parsing is explicit', async () => {
-  const sb = makeSandbox();
-  await until(() => state(sb).event);
-  const layers = JSON.parse(vm.runInContext('JSON.stringify(LAYERS)', sb));
-  assert.deepEqual(layers, { mapVeto: false, grouping: false },
-    'normal mode must not enable optional layers');
-  // URL parsing lives before the Layer-2 runtime block. Evaluate just that
-  // block with a browser-like location to pin the ?layers= contract.
-  const start = APP_CODE.indexOf('const LAYERS = {');
-  const end = APP_CODE.indexOf('// Layer 2 runtime state');
-  assert.ok(start >= 0 && end > start, 'layer preamble exists');
-  const preamble = APP_CODE.slice(start, end);
-  const parsed = vm.runInNewContext(
-    preamble + '\n;JSON.stringify(LAYERS);',
-    { location: { search: '?layers=map,grouping' }, URLSearchParams,
-      console: { warn() {} } });
-  assert.deepEqual(JSON.parse(parsed), { mapVeto: true, grouping: true });
 });
 
 test('event visibility: defaults shown by default, full list via config data', async () => {
