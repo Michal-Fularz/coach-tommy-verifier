@@ -1,0 +1,177 @@
+// Focused contract tests for verifier.html rating mode (?rating=1).
+// Run: node --test checks/rating.test.mjs
+// Covers the blinding contract for Layer-0-rejected fallback cuts,
+// save/export/import preservation of `revealed`, detector_hash mismatch
+// warning, loading guard, and post-reveal live-vs-queued drift notes.
+import { readFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const html = readFileSync(join(root, 'verifier.html'), 'utf8');
+const m = html.match(/<script>\n("use strict";[\s\S]*)<\/script>/);
+if (!m) { console.error('cannot locate main inline script in verifier.html'); process.exit(1); }
+const APP_CODE = m[1];
+const MATCHING = readFileSync(join(root, 'src', 'matching.js'), 'utf8');
+
+function makeEl(tag = 'div') {
+  return {
+    tag, textContent: '', innerHTML: '', value: '', hidden: false,
+    className: '', style: {}, dataset: {}, children: [],
+    classList: { add() {}, remove() {}, toggle() {} },
+    appendChild(c) { this.children.push(c); return c; },
+    append(...cs) { this.children.push(...cs); },
+    replaceChildren(...cs) { this.children = cs; },
+    remove() {}, click() {}, addEventListener() {},
+  };
+}
+
+function makeRatingSandbox() {
+  const storage = new Map();
+  const polylines = [];
+  const byId = new Map();
+  const getEl = id => { if (!byId.has(id)) byId.set(id, makeEl()); return byId.get(id); };
+  const sandbox = {
+    console, setTimeout: () => 0, clearTimeout,
+    URLSearchParams,
+    location: { search: '?rating=1', hostname: 'localhost' },
+    URL: { createObjectURL: () => 'blob:mock', revokeObjectURL() {} },
+    Blob: class { constructor(parts) { this.text = parts.join(''); } },
+    window: {
+      innerWidth: 1024,
+      localStorage: {
+        getItem: k => storage.has(k) ? storage.get(k) : null,
+        setItem: (k, v) => storage.set(k, v),
+      },
+    },
+    document: {
+      head: { appendChild() {} },
+      body: makeEl('body'),
+      activeElement: null,
+      getElementById: getEl,
+      querySelectorAll: () => [],
+      addEventListener() {},
+      createElement: tag => makeEl(tag),
+      createTextNode: txt => txt,
+    },
+    fetch: () => new Promise(() => {}), // keep initRating from auto-fetching
+    L: {
+      map: () => ({ addLayer() {}, setView() {}, fitBounds() {}, flyToBounds() {}, once() {}, on() {}, getZoom: () => 15, invalidateSize() {} }),
+      control: Object.assign(() => ({ addTo() {} }), { zoom: () => ({ addTo() {} }) }),
+      tileLayer: () => ({ addTo() {} }),
+      layerGroup: () => ({ addTo() { return this; }, clearLayers() {} }),
+      polyline: (coords, opts) => {
+        const layer = {
+          coords, opts, popup: null,
+          addTo() { polylines.push(this); return this; },
+          bindPopup(txt) { this.popup = txt; return this; },
+          bindTooltip() { return this; },
+          getBounds: () => ({}),
+        };
+        return layer;
+      },
+      DomUtil: { create: tag => makeEl(tag) },
+    },
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(MATCHING, sandbox);
+  vm.runInContext(APP_CODE, sandbox);
+  return {
+    sb: sandbox, storage, polylines, getEl,
+    setState(st) { sandbox.__st = st; vm.runInContext('ratingState = __st;', sandbox); },
+    patchState(p) { sandbox.__p = p; vm.runInContext('Object.assign(ratingState, __p);', sandbox); },
+  };
+}
+
+const SAMPLE = {
+  sample_id: 'pyra300-003',
+  event: 'pyra_trail_2026_300km',
+  rider_bib: '307',
+  rider_name: 'Test Rider',
+  is_rerate: false,
+  cut: {
+    km: 127522, arc: 180078, saved: 314429, depth: 111256,
+    roadFrac: 100, maxDt: 30, conf: 'probable', path: 191, dur: 30,
+    chord: 191, latlngs: [[52.6, 16.1], [52.65, 16.12]],
+    chordCoords: [[52.6, 16.1], [52.601, 16.101]],
+  },
+};
+
+test('blind fallback rendering and #ratingFacts leak no live-detector status', () => {
+  const { sb, polylines, getEl, setState, patchState } = makeRatingSandbox();
+  setState({ samples: [SAMPLE], idx: 0, revealed: false, loading: false, targetCut: SAMPLE.cut, liveCut: null, detectorHash: 'abc123' });
+  vm.runInContext('drawRatingFallback(ratingState.samples[0]); renderRatingPanel();', sb);
+  const arc = polylines[0];
+  assert.equal(arc.opts.dashArray, undefined, 'blind fallback must not be dashed');
+  assert.doesNotMatch(arc.popup, /not flagged|current detector|live detector/i);
+  assert.doesNotMatch(getEl('ratingFacts').textContent, /not flagged|current detector|live detector/i);
+
+  // Post-reveal: mismatch wording is shown cleanly.
+  polylines.length = 0;
+  patchState({ revealed: true });
+  vm.runInContext('saveRating({ label: "Clear cut" }); drawRatingFallback(ratingState.samples[0]); renderRatingPanel();', sb);
+  assert.equal(polylines[0].opts.dashArray, '5 4');
+  assert.match(polylines[0].popup, /no longer flagged by current detector/i);
+  assert.match(getEl('ratingFacts').textContent, /not flagged by current detector/i);
+  assert.match(getEl('ratingReveal').textContent, /no longer flagged by live detector/i);
+});
+
+test('saveRating/importRatings preserve revealed=false and warn on detector_hash mismatch', async () => {
+  const { sb, storage, getEl, setState } = makeRatingSandbox();
+  setState({ samples: [SAMPLE], idx: 0, revealed: false, loading: false, targetCut: SAMPLE.cut, liveCut: SAMPLE.cut, detectorHash: 'livehash1' });
+
+  // Save unrevealed label: stored record must explicitly have revealed: false.
+  vm.runInContext('saveRating({ label: "Rode course" });', sb);
+  const saved = JSON.parse(storage.get('verifier.rating.v1.pyra300-003'));
+  assert.equal(saved.revealed, false);
+
+  // Import an unrevealed export (missing revealed) with mismatched hash.
+  sb.showRatingSample = () => {};
+  const payload = JSON.stringify({
+    detector_hash: 'oldhash9',
+    ratings: [{
+      sample_id: SAMPLE.sample_id, event: SAMPLE.event, rider_bib: SAMPLE.rider_bib,
+      km: SAMPLE.cut.km, arc: SAMPLE.cut.arc, label: 'Rode course', tags: [], note: '',
+    }],
+  });
+  await new Promise(resolve => {
+    sb.importRatings({ text: () => Promise.resolve(payload) });
+    Promise.resolve().then(() => Promise.resolve().then(resolve));
+  });
+  const afterMissing = JSON.parse(storage.get('verifier.rating.v1.pyra300-003'));
+  assert.equal(afterMissing.revealed, false, 'missing revealed must import as false, not lock sample');
+  assert.match(getEl('ratingImportStatus').textContent, /detector_hash mismatch/i);
+
+  // Explicit revealed: true must stay true.
+  const payloadRev = JSON.stringify({
+    detector_hash: 'livehash1',
+    ratings: [{
+      sample_id: SAMPLE.sample_id, event: SAMPLE.event, rider_bib: SAMPLE.rider_bib,
+      km: SAMPLE.cut.km, arc: SAMPLE.cut.arc, label: 'Clear cut', revealed: true,
+    }],
+  });
+  await new Promise(resolve => {
+    sb.importRatings({ text: () => Promise.resolve(payloadRev) });
+    Promise.resolve().then(() => Promise.resolve().then(resolve));
+  });
+  const afterRev = JSON.parse(storage.get('verifier.rating.v1.pyra300-003'));
+  assert.equal(afterRev.revealed, true);
+  assert.doesNotMatch(getEl('ratingImportStatus').textContent, /mismatch/i);
+});
+
+test('saveRating and revealRating ignore edits while loading and renderRatingPanel shows live drift when fields differ', () => {
+  const { sb, storage, getEl, setState, patchState } = makeRatingSandbox();
+  setState({ samples: [SAMPLE], idx: 0, revealed: false, loading: true, targetCut: null, liveCut: null, detectorHash: 'h1' });
+  vm.runInContext('saveRating({ label: "Clear cut" }); revealRating();', sb);
+  assert.equal(storage.size, 0, 'loading guard must block writes');
+  assert.equal(vm.runInContext('ratingState.revealed', sb), false, 'loading guard must block reveal');
+
+  // Revealed live cut with same arc but different conf/roadFrac must surface drift note.
+  patchState({ loading: false, revealed: true, liveCut: { ...SAMPLE.cut, conf: 'uncertain', roadFrac: 62, saved: 200 } });
+  vm.runInContext('saveRating({ label: "Clear cut" }); renderRatingPanel();', sb);
+  assert.match(getEl('ratingReveal').textContent, /live: uncertain, road 62%, saved 200 m/i);
+});

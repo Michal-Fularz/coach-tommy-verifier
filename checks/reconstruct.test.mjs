@@ -1,23 +1,18 @@
 // Repeatable verification for reconstructTimes (untimed Strava GPX upload).
 // Run: node checks/reconstruct.test.mjs
-// No dependencies: extracts the inline script from verifier.html, then for
+// No dependencies: loads reconstructTimes/hav from src/matching.js, then for
 // every rider builds a synthetic untimed upload (every 2nd platform fix,
 // GPS jitter from a fixed seed) and checks the reconstructed times against
 // the known truth over moving points (speed > 1 m/s — time is meaningless
 // while standing). Known limit: isolated fixes near long standstill
 // boundaries can be off by up to ~2 min, so only median and p95 are gated.
 import { readFileSync } from 'fs';
+import { createRequire } from 'module';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const html = readFileSync(join(root, 'verifier.html'), 'utf8');
-// reconstructTimes sits between parseTrackFile and setStatus; hav/rad in the
-// geometry block before the map is created
-const g0 = html.indexOf('const R = 6371000'), g1 = html.indexOf('const map = L.map');
-const r0 = html.indexOf('function parseTrackFile'), r1 = html.indexOf('function setStatus');
-if (g0 < 0 || g1 <= g0 || r0 < 0 || r1 <= r0) { console.error('cannot locate inline script in verifier.html'); process.exit(1); }
-const { reconstructTimes, hav } = new Function(html.slice(g0, g1) + '\n' + html.slice(r0, r1) + '; return { reconstructTimes, hav };')();
+const { reconstructTimes, hav } = createRequire(import.meta.url)(join(root, 'src', 'matching.js'));
 const manifest = readFileSync(join(root, 'data', 'app', 'events.js'), 'utf8');
 const names = JSON.parse(manifest.slice(manifest.indexOf('=') + 1).replace(/;\s*$/, ''));
 const events = names.map(name => {
