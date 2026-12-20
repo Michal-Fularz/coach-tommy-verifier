@@ -98,3 +98,24 @@ test('fast descent / switchback cut (progressSpeed ~22 m/s, saved <= arc) is kep
   assert.equal(cuts[0].conf, 'probable');
   assert.equal(cuts[0].saved, 300);
 });
+
+test('saved === arc boundary passes, saved > arc fails', () => {
+  // Compute exact spherical arc and pathLen so we sit precisely on saved === arc.
+  const course = [pt(0, 0), pt(0, 100), pt(100, 100)].map(([a, b]) => [a, b]);
+  const cum = M.courseCumulative(course);
+  const arc = cum[cum.length - 1];
+  const roadGrid = M.buildRoadGrid([{ pts: [[LAT0, LNG0], [LAT0, LNG0 + 200 / M_PER_LNG]], t: 'secondary' }]);
+  const cover = new Uint8Array([0, 0]);
+  const pts = [pt(0, 0, 0), pt(100, 0, 30)];
+  const pathLen = M.hav(pts[0][0], pts[0][1], pts[1][0], pts[1][1]);
+  const pass = M.detectCuts(pts, { s: [0, arc + pathLen], d: [0, 0], cover }, course, cum, roadGrid);
+  const fail = M.detectCuts(pts, { s: [0, arc + pathLen + 1], d: [0, 0], cover }, course, cum, roadGrid);
+  assert.equal(pass.cuts.length, 1);
+  assert.equal(fail.cuts.length, 0);
+});
+
+test('bracketFixes handles pre-start fix that is already <= lo + 5', () => {
+  // Pre-start standing at s=0 (also <= lo+5), then riding forward across [100, 400].
+  const s = [0, 0, 50, 95, 410, 500];
+  assert.deepEqual(M.bracketFixes(s, 100, 400), [3, 4]);
+});

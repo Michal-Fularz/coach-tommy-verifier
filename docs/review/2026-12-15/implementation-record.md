@@ -1,5 +1,12 @@
 # Implementation record: Layer 0 baseline, Layer 1 map-veto prototype, Layer 2 grouping
 
+> **Historical record (superseded by HEAD `f8df9d2`):** The runtime `LAYERS`
+> flags (`?layers=map`, `?layers=grouping`) and the 5 remaining Layer-0 control
+> regressions described below were subsequently removed/fixed in this PR. See
+> [docs/matching.md](../../matching.md) and
+> [architecture-and-pr30-challenge.md](../2026-12-20/architecture-and-pr30-challenge.md)
+> for the current production state.
+
 **Record date:** 2026-12-17
 **Work dates:** 2026-12-15 to 2026-12-17
 **Branch:** `feat/layer1-map-veto`

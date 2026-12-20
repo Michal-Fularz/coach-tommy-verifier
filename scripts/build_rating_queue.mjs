@@ -1,10 +1,9 @@
 // Build the stratified rating queue for verifier.html?rating=1.
 //
 // Run: node scripts/build_rating_queue.mjs
-// No dependencies. Extracts the real matching code from verifier.html the
-// same way checks/reconstruct.test.mjs does (geometry block + CUT_*
-// constants + courseCumulative..analyze block), so samples cannot drift
-// from production behavior. Does NOT change any matching logic.
+// No dependencies. Uses the shared matching core in src/matching.js directly,
+// so samples cannot drift from production behavior. Does NOT change any
+// matching logic.
 //
 // Strata (target 150 unique samples, then ~15% blind re-rates interleaved).
 // Two populations, per docs/review §7b (owner decision 2026-12-15):

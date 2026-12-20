@@ -1128,11 +1128,16 @@ function drawRatingFallback(sample) {
   if (!sample || !sample.cut.latlngs || !sample.cut.latlngs.length) return null;
   // Queued sample no longer flagged by the live detector (e.g. rejected by
   // Layer-0 invariants): still draw its stored geometry so auditing the
-  // frozen queue never shows an empty road.
+  // frozen queue never shows an empty road. While blind, match the exact
+  // styling and neutral copy of a live target cut so live detector rejection
+  // never leaks before the sample is rated.
   const blind = ratingBlind();
-  const fallback = L.polyline(sample.cut.latlngs, { color: "#c2571f", weight: 6, opacity: .95, dashArray: "5 4" }).addTo(cutsLayer);
+  const style = blind
+    ? { color: "#c2571f", weight: 6, opacity: .95 }
+    : { color: "#c2571f", weight: 6, opacity: .95, dashArray: "5 4" };
+  const fallback = L.polyline(sample.cut.latlngs, style).addTo(cutsLayer);
   fallback.bindPopup(blind
-    ? `<b>Target section (not flagged by current detector)</b><br>${fmtFacts(sample.cut)}`
+    ? `<b>Target section to rate</b><br>${fmtFacts(sample.cut)}<br>Rate this situation in the panel.`
     : `<b>Target section</b> (no longer flagged by current detector)<br>${fmtFacts(sample.cut)}`);
   if (sample.cut.chordCoords && sample.cut.chordCoords.length)
     L.polyline(sample.cut.chordCoords, { color: "#b71c1c", weight: 2.5, dashArray: "6 6", opacity: .85 }).addTo(cutsLayer);
@@ -1206,7 +1211,8 @@ function renderRatingPanel() {
   const factsEl = document.getElementById("ratingFacts");
   if (factsEl) {
     factsEl.hidden = false;
-    factsEl.textContent = fmtFacts(st.liveCut || sample.cut) + (st.liveCut ? "" : " · not flagged by current detector");
+    const mismatchNote = !ratingBlind() && !st.liveCut ? " · not flagged by current detector" : "";
+    factsEl.textContent = fmtFacts(st.liveCut || sample.cut) + mismatchNote;
   }
   const bar = document.getElementById("ratingProgressBar");
   if (bar) bar.style.width = (st.samples.length ? 100 * nRated / st.samples.length : 0) + "%";
@@ -1257,10 +1263,18 @@ function renderRatingPanel() {
     if (st.revealed && rated) {
       reveal.hidden = false;
       const c = sample.cut;
-      const driftNote = !st.liveCut
+      const live = st.liveCut;
+      const liveDiffers = live && (
+        live.conf !== c.conf ||
+        live.roadFrac !== c.roadFrac ||
+        live.saved !== c.saved ||
+        live.depth !== c.depth ||
+        Math.round(live.maxDt) !== Math.round(c.maxDt)
+      );
+      const driftNote = !live
         ? " (queued snapshot — no longer flagged by live detector)"
-        : Math.abs(st.liveCut.arc - c.arc) > Math.max(20, c.arc * 0.1)
-          ? " (queued snapshot — live arc differs)"
+        : liveDiffers
+          ? ` (queued snapshot — live: ${live.conf}, road ${live.roadFrac}%, saved ${live.saved} m, depth ${live.depth} m, max gap ${Math.round(live.maxDt)} s)`
           : "";
       reveal.textContent = `Revealed: ${sample.rider_name} (#${sample.rider_bib}) · ${c.conf} · road ${c.roadFrac}% · saved ${c.saved} m · depth ${c.depth} m · max gap ${c.maxDt} s${driftNote}`;
     } else reveal.hidden = true;
@@ -1272,11 +1286,11 @@ function saveRating(patch) {
   const st = ratingState;
   if (!st || st.loading) return;
   const sample = st.samples[st.idx];
-  const cur = ratingOf(sample) || { label: null, confidence: null, tags: [], note: "" };
+  const cur = ratingOf(sample) || { label: null, confidence: null, tags: [], note: "", revealed: false };
   // once revealed, the label is locked — confidence/tags/note stay editable,
   // but the pre-reveal label cannot be changed with the verdict on screen
   if (st.revealed && cur.label && patch.label && patch.label !== cur.label) return;
-  const rec = { ...cur, ...patch, ...ratingPin(sample), rated_at: new Date().toISOString() };
+  const rec = { ...cur, ...patch, revealed: !!cur.revealed, ...ratingPin(sample), rated_at: new Date().toISOString() };
   writeRating(sample.sample_id, rec);
   renderRatingPanel();
 }
@@ -1305,7 +1319,7 @@ function exportRatings() {
     if (r) ratings.push({
       sample_id: s.sample_id, is_rerate: !!s.is_rerate,
       event: s.event, rider_bib: s.rider_bib, km: s.cut.km, arc: s.cut.arc,
-      ...r,
+      ...r, revealed: !!r.revealed,
     });
   }
   const payload = { exported_at: new Date().toISOString(), rater: "owner", detector_hash: ratingState.detectorHash || null, ratings };
@@ -1357,7 +1371,7 @@ function importRatings(file) {
         ...ratingPin(target),
         label: r.label ?? null, confidence: r.confidence ?? null,
         tags: Array.isArray(r.tags) ? r.tags : [], note: r.note || "",
-        revealed: typeof r.revealed === "boolean" ? r.revealed : !!r.label,
+        revealed: r.revealed === true,
         rated_at: r.rated_at || new Date().toISOString(),
       });
       imported++;

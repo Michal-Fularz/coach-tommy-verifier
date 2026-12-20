@@ -160,7 +160,7 @@ Verified against the repository before applying:
 
 ## 7. Execution & Verification Log (2026-12-20)
 
-Changes made locally on `feat/layer1-map-veto` (not committed or pushed):
+Changes made on `feat/layer1-map-veto` (committed and pushed in `f8df9d2`, followed by PR #30 review remediation):
 
 - **Subtracted PR #30 runtime flags:** removed `LAYERS`, `?layers=map`, `?layers=grouping`, `ensureHotspots()`, `hotspotOtherRiders()`, `isCornerLikeCut()`, `hotspotBucket()`, and the `LAYERS` test from [verifier.html](../../../verifier.html) and [checks/load.test.mjs](../../../checks/load.test.mjs).
 - **Extracted shared matching core:** created classic UMD [src/matching.js](../../../src/matching.js) (zero build step, preserves `file://` and Node CommonJS) and removed `indexOf`-slicing from all 6 scripts/checks (`build_rating_queue.mjs`, `check_rating_regression.mjs`, `calibrate_downsample.mjs`, `prototype_hotspots.mjs`, `checks/load.test.mjs`, `checks/reconstruct.test.mjs`). `build_rating_queue.mjs` now hashes `src/matching.js` for `detector_hash`. `data/rating/queue.json` was **not** regenerated (kept frozen for the owner's upcoming audit).

@@ -1,6 +1,6 @@
 // Repeatable verification for reconstructTimes (untimed Strava GPX upload).
 // Run: node checks/reconstruct.test.mjs
-// No dependencies: extracts the inline script from verifier.html, then for
+// No dependencies: loads reconstructTimes/hav from src/matching.js, then for
 // every rider builds a synthetic untimed upload (every 2nd platform fix,
 // GPS jitter from a fixed seed) and checks the reconstructed times against
 // the known truth over moving points (speed > 1 m/s — time is meaningless

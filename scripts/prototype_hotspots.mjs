@@ -1,8 +1,6 @@
 // Layer-2 prototype: whole-event hotspot scan + course-audit classification
-// (docs/review/2026-12-15 §7a/§7b). Reuses the real matching code extracted
-// from verifier.html exactly like scripts/build_rating_queue.mjs (geometry
-// block + CUT_* constants + courseCumulative..analyze). No matching logic is
-// reimplemented here.
+// (docs/review/2026-12-15 §7a/§7b). Uses the shared matching core in
+// src/matching.js directly. No matching logic is reimplemented here.
 //
 // Scans every event rider in chunks with progress, keeps ONLY corner-like
 // cuts that survived Layer 0 (chord < 500 m, saved <= arc, maxDt <= 120 s),

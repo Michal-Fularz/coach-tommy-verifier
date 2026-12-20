@@ -3,9 +3,8 @@
 //
 // Run: node scripts/check_rating_regression.mjs [path/to/rating-export.json]
 // Default export path: ~/Desktop/rating-export.json (falls back to
-// ~/Downloads/rating-export.json). No dependencies. Reuses the real
-// matching code extracted from verifier.html (same pattern as
-// checks/reconstruct.test.mjs). Exit code 1 if any CONTROL sample
+// ~/Downloads/rating-export.json). No dependencies. Uses the shared matching
+// core in src/matching.js directly. Exit code 1 if any CONTROL sample
 // (artefact-profile: saved>arc / chord>=500m / maxDt>120s in the queue)
 // is flagged again as probable/confirmed/uncertain — those are the
 // regression controls from docs/review §7b. Corner-like disagreements

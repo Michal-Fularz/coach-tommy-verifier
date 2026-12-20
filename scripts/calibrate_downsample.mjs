@@ -2,12 +2,10 @@
 // 5 s (native ZS 2026 platform data) vs downsampled 30 s / 60 s?
 //
 // Run: node scripts/calibrate_downsample.mjs
-// No dependencies. Reuses the real matching code extracted from
-// verifier.html (same pattern as checks/reconstruct.test.mjs and
-// scripts/build_rating_queue.mjs). This is the paired-subset measurement
-// from docs/review §6.1/§7b using data already in the repo: the 5 s result
-// is the reference; downsampling every 6th / 12th fix simulates the 30 s /
-// 60 s platform cadences of the other events.
+// No dependencies. Uses the shared matching core in src/matching.js directly.
+// This is the paired-subset measurement from docs/review §6.1/§7b using data
+// already in the repo: the 5 s result is the reference; downsampling every
+// 6th / 12th fix simulates the 30 s / 60 s platform cadences of other events.
 //
 // Reports per cadence: cut counts by confidence, how many reference cuts
 // vanish, how many new flags appear (false flags vs the 5 s reference),

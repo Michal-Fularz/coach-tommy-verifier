@@ -1,5 +1,9 @@
 # Layer 1 prototype: road-graph map veto
 
+> **Historical record (superseded by HEAD `f8df9d2`):** The reserved
+> `LAYERS.mapVeto` / `?layers=map` flag noted below was subsequently removed
+> from `verifier.html`. See [docs/matching.md](../../matching.md).
+
 **Date:** 2026-12-15
 **Branch:** `feat/layer1-map-veto`
 **Verdict: FAIL — do not implement the runtime veto.** The rule rejects

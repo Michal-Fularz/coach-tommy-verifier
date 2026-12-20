@@ -1,5 +1,10 @@
 # Layer 2 prototype: hotspot grouping and course audit
 
+> **Historical record (superseded by HEAD `f8df9d2`):** The runtime
+> `LAYERS.grouping` / `?layers=grouping` annotation noted below was
+> subsequently removed from `verifier.html`; only this offline script remains.
+> See [docs/matching.md](../../matching.md).
+
 **Date:** 2026-12-15
 **Branch:** `feat/layer1-map-veto`
 **Verdict: the turn/signage condition is met, but the feature does not
