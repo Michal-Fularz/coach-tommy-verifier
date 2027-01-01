@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run Node tests
-        run: node --test checks/load.test.mjs checks/layer0.test.mjs checks/rating.test.mjs
+        run: node --test checks/load.test.mjs checks/layer0.test.mjs checks/rating.test.mjs checks/deeplink.test.mjs
       - name: Run rating regression check
         run: node scripts/check_rating_regression.mjs
       - name: Run FIT reader tests

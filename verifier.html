@@ -91,6 +91,8 @@
   /* Rider picker collapsed state (after a rider is picked) */
   #ridersWrap.collapsed #riders, #ridersWrap.collapsed #riderSearch { display: none; }
   #riderToggle { width: 100%; text-align: left; cursor: pointer; margin-top: 6px; }
+  #copyLink { width: 100%; text-align: left; cursor: pointer; margin-top: 6px; }
+  #copyLink[hidden] { display: none; }
   /* Mobile: map-first with bottom sheet */
   #sheetHandle { display: none; }
   @media (max-width: 720px) {
@@ -152,6 +154,7 @@
     <div id="riders"></div>
   </div>
   <button id="riderToggle" type="button" hidden>Change rider</button>
+  <button id="copyLink" type="button" hidden>Copy link</button>
   <div id="ratingPanel" hidden>
     <h2 style="margin-top:0">Rating mode</h2>
     <div id="ratingStatus" class="note" style="margin-top:0">Loading queue…</div>
@@ -427,7 +430,7 @@ function applyUploadedTrack(file) {
 let event = null, cum = null;
 // analysis cache keyed by riderKey + "|" + source: { s, d, sm, cov, tol }
 // tol is the per-source Otsu threshold (null until first computed)
-let cache = new Map(), currentRider = null, TOL = 20;
+let cache = new Map(), currentRider = null, activeCutKm = null, TOL = 20;
 function cacheKey(rider, source) { return riderKey(rider) + "|" + source; }
 function entryOf(rider, source) {
   const key = cacheKey(rider, source);
@@ -536,6 +539,8 @@ function drawCuts(cuts) {
 function flyToCut(c) {
   const layer = cutLayers.get(c);
   if (!layer) return;
+  activeCutKm = Number.isFinite(c && c.km) ? Math.round(c.km) : null;
+  resetCopyLinkLabel();
   map.flyToBounds(layer.getBounds(), { padding: [40, 40], maxZoom: 16 });
   map.once("moveend", () => { if (cutsLayer.hasLayer(layer)) layer.openPopup(); });
 }
@@ -832,6 +837,8 @@ function refreshSourceSwitch() {
 function setActiveSource(source) {
   if (!currentRider || !hasUpload(currentRider)) return;
   activeSource.set(currentRider, source);
+  activeCutKm = null;
+  resetCopyLinkLabel();
   redraw();
 }
 
@@ -839,6 +846,9 @@ function selectRider(rider) {
   document.querySelectorAll(".rider").forEach(el =>
     el.classList.toggle("active", el.dataset.name === riderKey(rider)));
   currentRider = rider;
+  activeCutKm = null;
+  resetCopyLinkLabel();
+  refreshCopyLink();
   const wrap = document.getElementById("ridersWrap");
   if (wrap) wrap.classList.add("collapsed");
   const tog = document.getElementById("riderToggle");
@@ -974,11 +984,122 @@ function hideStage1() {
   if (st) st.hidden = true;
   map.invalidateSize();
 }
+function buildShareUrl(eventName, riderBib, cutKm) {
+  const href = (typeof location !== "undefined" && location.href)
+    ? location.href
+    : "https://example.invalid/verifier.html";
+  const u = new URL(href);
+  u.search = "";
+  u.hash = "";
+  if (eventName) u.searchParams.set("event", String(eventName));
+  if (riderBib != null && String(riderBib) !== "") u.searchParams.set("rider", String(riderBib));
+  if (cutKm != null && cutKm !== "" && Number.isFinite(Number(cutKm))) {
+    u.searchParams.set("cut", String(Math.round(Number(cutKm))));
+  }
+  return u.toString();
+}
+let copyLinkTimer = null;
+function resetCopyLinkLabel() {
+  if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = null; }
+  const btn = document.getElementById("copyLink");
+  if (btn) btn.textContent = "Copy link";
+}
+function refreshCopyLink() {
+  const btn = document.getElementById("copyLink");
+  if (!btn) return;
+  btn.hidden = ratingMode() || !event || !currentRider;
+}
+function copyShareLink() {
+  if (ratingMode() || !event || !currentRider) return;
+  const url = buildShareUrl(event.name, currentRider.bib, activeCutKm);
+  const btn = document.getElementById("copyLink");
+  const flash = label => {
+    if (!btn) return;
+    if (copyLinkTimer) clearTimeout(copyLinkTimer);
+    btn.textContent = label;
+    copyLinkTimer = setTimeout(() => {
+      copyLinkTimer = null;
+      btn.textContent = "Copy link";
+    }, 1800);
+  };
+  const fallbackCopy = () => {
+    let ta = null;
+    try {
+      ta = document.createElement("textarea");
+      ta.value = url;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = typeof document.execCommand === "function" && document.execCommand("copy");
+      if (ok) { flash("Copied!"); return; }
+    } catch (e) { /* fall through */ }
+    finally { if (ta) ta.remove(); }
+    if (typeof window.prompt === "function") window.prompt("Copy link:", url);
+  };
+  if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    navigator.clipboard.writeText(url).then(() => flash("Copied!"), fallbackCopy);
+  } else {
+    fallbackCopy();
+  }
+}
+function readDeepLink() {
+  if (typeof location === "undefined" || !location.search || typeof URLSearchParams === "undefined") {
+    return null;
+  }
+  const params = new URLSearchParams(location.search);
+  const evName = params.get("event");
+  const allNames = window.VERIFIER_EVENT_NAMES || [];
+  if (!evName || !allNames.includes(evName)) return null;
+  const riderRaw = params.get("rider");
+  const cutRaw = params.get("cut");
+  let cutKm = null;
+  if (cutRaw != null && cutRaw.trim() !== "") {
+    const n = Number(cutRaw);
+    if (Number.isFinite(n)) cutKm = n;
+  }
+  return {
+    event: evName,
+    rider: riderRaw != null && riderRaw !== "" ? riderRaw : null,
+    cut: cutKm,
+  };
+}
+function findDeepLinkCut(cuts, cutKm) {
+  if (cutKm == null || !Number.isFinite(cutKm) || !cuts || !cuts.length) return null;
+  const exact = cuts.find(c => Math.round(c.km) === cutKm);
+  if (exact) return exact;
+  let best = null, bestDist = Infinity;
+  for (const c of cuts) {
+    const d = Math.abs(c.km - cutKm);
+    if (d <= 50 && d < bestDist) { best = c; bestDist = d; }
+  }
+  return best;
+}
+async function applyDeepLink(dl) {
+  hideStage1();
+  await selectEvent(dl.event);
+  if (!event || event.name !== dl.event) {
+    if (!event) showStage1();
+    return;
+  }
+  if (dl.rider == null) return;
+  const rider = (event.riders || []).find(r => String(r.bib) === String(dl.rider));
+  if (!rider) return;
+  selectRider(rider);
+  if (dl.cut != null) {
+    const cuts = entryOf(rider, sourceOf(rider)).cov.cuts;
+    const match = findDeepLinkCut(cuts, dl.cut);
+    if (match) flyToCut(match);
+  }
+}
 function init() {
   if (ratingMode()) { initRating(); return; }
   const showAll = document.getElementById("showAll");
   const backBtn = document.getElementById("backToEvents");
   if (backBtn) backBtn.onclick = () => { refreshEventOptions(event ? event.name : null); showStage1(); };
+  const copyBtn = document.getElementById("copyLink");
+  if (copyBtn) copyBtn.onclick = copyShareLink;
   const riderToggle = document.getElementById("riderToggle");
   if (riderToggle) riderToggle.onclick = () => {
     const wrap = document.getElementById("ridersWrap");
@@ -1029,14 +1150,21 @@ function init() {
   if (srcU) srcU.onclick = () => setActiveSource("uploaded");
   const showGhost = document.getElementById("showGhost");
   if (showGhost) showGhost.onchange = () => redraw();
-  // preload the default event in the background; stage 1 stays up
-  // until the user explicitly picks an event
-  selectEvent(visibleEventNames()[0], { hideStage: false });
+  const dl = readDeepLink();
+  if (dl) {
+    applyDeepLink(dl);
+  } else {
+    // preload the default event in the background; stage 1 stays up
+    // until the user explicitly picks an event
+    selectEvent(visibleEventNames()[0], { hideStage: false });
+  }
 }
 
 function loadEvent(e, roads) {
   event = e;
-  cache = new Map(); currentRider = null;
+  cache = new Map(); currentRider = null; activeCutKm = null;
+  resetCopyLinkLabel();
+  refreshCopyLink();
   roadGrid = buildRoadGrid(roads);
   event.segGrid = buildSegGrid(e.course.points);
   courseCumulative();
@@ -1399,6 +1527,7 @@ function importRatings(file) {
   }).catch(e => setStatus(`Import failed: could not read file (${e.message}).`));
 }
 function initRating() {
+  refreshCopyLink();
   const panel = document.getElementById("ratingPanel");
   if (panel) panel.hidden = false;
   // normal-mode init() registers this; rating mode needs it too, or zooming
