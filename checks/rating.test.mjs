@@ -263,3 +263,65 @@ test('drawCuts and drawRatingFallback render pathCoords with intermediate fixes 
   assert.equal(polylines.length, 2);
   assert.deepEqual(polylines[1].coords, SAMPLE.cut.chordCoords, 'legacy sample without pathCoords must fall back to chordCoords');
 });
+
+test('negative saved and beyondCorridor format cleanly when unblinded without leaking in blind mode', () => {
+  const { sb, polylines, getEl, setState, patchState } = makeRatingSandbox();
+  const bypassCut = {
+    km: 42000, arc: 1500, saved: -955, depth: 2400,
+    roadFrac: 5, maxDt: 30, conf: 'probable', kind: 'bypass', beyondCorridor: true,
+    path: 2455, dur: 420, chord: 1100,
+    latlngs: [[52.5, 16.2], [52.52, 16.22]],
+    chordCoords: [[52.5, 16.2], [52.52, 16.22]],
+    pathCoords: [[52.5, 16.2], [52.51, 16.25], [52.52, 16.22]],
+  };
+  const bypassSample = {
+    sample_id: 'korba2026-099',
+    event: 'poznanska_korba_2026',
+    rider_bib: '145',
+    rider_name: 'Detour Rider',
+    is_rerate: false,
+    cut: bypassCut,
+  };
+
+  // Blind mode: formats +955 m longer neutrally, never says "saved -955 m",
+  // and never leaks conf, kind ("Detour / bypass"), or beyondCorridor ("outside 2 km road map").
+  setState({ samples: [bypassSample], idx: 0, revealed: false, loading: false, targetCut: bypassCut, liveCut: bypassCut, detectorHash: 'h1' });
+  vm.runInContext('drawCuts([ratingState.samples[0].cut]); renderRatingPanel();', sb);
+  assert.match(polylines[0].popup, /\+955 m longer/);
+  assert.doesNotMatch(polylines[0].popup, /saved -955/i);
+  assert.doesNotMatch(polylines[0].popup, /probable|bypass|detour|outside 2 km/i);
+  assert.match(getEl('ratingFacts').textContent, /\+955 m longer/);
+  assert.doesNotMatch(getEl('ratingFacts').textContent, /saved -955|probable|bypass|detour|outside 2 km/i);
+
+  // Unblinded (revealed) in rating mode: target keeps "Target section" heading,
+  // shows +955 m longer and "outside 2 km road map" instead of "on road: 5%".
+  polylines.length = 0;
+  patchState({ revealed: true });
+  vm.runInContext('saveRating({ label: "Clear cut" }); drawCuts([ratingState.samples[0].cut]); renderRatingPanel();', sb);
+  assert.match(polylines[0].popup, /<b>Target section<\/b>/);
+  assert.match(polylines[0].popup, /\+955 m longer/);
+  assert.match(polylines[0].popup, /outside 2 km road map/);
+  assert.doesNotMatch(polylines[0].popup, /saved -955|on road: 5%/i);
+  assert.match(getEl('ratingReveal').textContent, /\+955 m longer/);
+  assert.match(getEl('ratingReveal').textContent, /outside 2 km road map/);
+  assert.doesNotMatch(getEl('ratingReveal').textContent, /saved -955|road 5%/i);
+
+  // Normal non-rating mode: longer bypass popup & sidebar list show "Detour / bypass",
+  // "+955 m longer", and "outside 2 km road map".
+  polylines.length = 0;
+  setState(null);
+  sb.__cut = bypassCut;
+  vm.runInContext(
+    'drawCuts([__cut]); showStats({ name: "Detour Rider", bib: "145" }, [], { ridden: 10000, offDist: 2500, offTime: 420, driftDist: 0, maxDev: 2400, maxDevAt: 0, excursions: [], courseLen: 10000 }, { coveredArc: 8500 }, [__cut], "platform", 20);',
+    sb
+  );
+  assert.match(polylines[0].popup, /<b>Detour \/ bypass<\/b>/);
+  assert.match(polylines[0].popup, /\+955 m longer/);
+  assert.match(polylines[0].popup, /outside 2 km road map/);
+  assert.doesNotMatch(polylines[0].popup, /saved -955|on road: 5%/i);
+  const evHtml = JSON.stringify(getEl('evidence').children);
+  assert.match(evHtml, /Detour \/ bypass \(probable\)/);
+  assert.match(evHtml, /\+955 m longer/);
+  assert.match(evHtml, /outside 2 km road map/);
+  assert.doesNotMatch(evHtml, /saved -955|road 5%/i);
+});

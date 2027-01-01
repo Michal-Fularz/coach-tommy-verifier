@@ -57,6 +57,8 @@
 
   const COVER_TOL = 30;             // m — path distance to mark course covered
   const ROAD_TOL = 45;              // m — bypass path counts as "on road" within this
+  const CAND_R = 150;               // m — HMM candidate radius (beyond this, rider is off the course corridor)
+  const ROAD_CORRIDOR = 2000;       // m — downloaded OSM road corridor around course (matches download_roads.py)
   const CUT_MIN_ARC = 50;           // m — shorter uncovered runs are GPS noise
   const CUT_MIN_PATH = 15;          // m — bracketing fixes must differ (GPS resolution)
   const CUT_RATIO = 1.2;            // cut when course arc between fixes > ratio * ridden path
@@ -296,7 +298,6 @@
     const M = course.length;
     if (!pts.length) return { s: [], d: [], cover: new Uint8Array(M - 1) };
     const VMAX = 12;
-    const CAND_R = 150;
     const emit = d => (d / 10) ** 2;
 
     let prevStates = null, prevPt = null, prevBest = null;
@@ -382,10 +383,11 @@
   // in time order without latching onto pre-start finish-area fixes or late
   // loop/abandon returns: pick the earliest i1 >= cum[j2] after any prior fix
   // <= cum[j] + 5, then walk i0 backward from i1 - 1 to the nearest <= cum[j] + 5.
-  // When deviation series `d` is supplied, also walk i0 backward across any
-  // frozen-s off-course plateau (projectTrack carries prevBest.s forward while
-  // the rider is > CAND_R off-course) so i0 lands on the actual departure fix
-  // rather than the final off-course fix right before rejoining.
+  // When deviation series `d` is supplied, also walk i0 backward and i1 forward
+  // across off-course fixes (d > COVER_TOL — both > CAND_R frozen-s plateaus and
+  // 31–150 m nudged-s fixes) while strictly preserving the bracket bounds
+  // (s[i0 - 1] <= lo + 5 and s[i1 + 1] >= hi), so i0/i1 land on the true
+  // departure and rejoin fixes without ever wrapping across pre-start/loop jumps.
   function bracketFixes(s, lo, hi, d) {
     let seenBefore = false, i1 = -1;
     for (let i = 0; i < s.length; i++) {
@@ -397,7 +399,8 @@
       if (s[i] <= lo + 5) {
         let i0 = i;
         if (d) {
-          while (i0 > 0 && s[i0 - 1] === s[i0] && d[i0] > COVER_TOL) i0--;
+          while (i0 > 0 && d[i0] > COVER_TOL && s[i0 - 1] <= lo + 5) i0--;
+          while (i1 < s.length - 1 && d[i1] > COVER_TOL && s[i1 + 1] >= hi) i1++;
         }
         return [i0, i1];
       }
@@ -427,6 +430,10 @@
           const pathSpeed = durGap > 0 ? pathLen / durGap : Infinity;
           const progressSpeed = durGap > 0 ? arcJump / durGap : Infinity;
           const saved = arcJump - pathLen;
+          let maxDev = 0;
+          if (proj.d) {
+            for (let i = i0; i <= i1; i++) if (proj.d[i] > maxDev) maxDev = proj.d[i];
+          }
           // Layer-0 bug-class invariants:
           // - saved <= arc (arcJump - pathLen <= arc): you cannot save more than
           //   the skipped arc itself. Catches HMM loop-wraps and bracket overshoot
@@ -437,7 +444,13 @@
           const plausible = saved <= arc &&
             pathSpeed <= CUT_MAX_PATH_SPEED &&
             progressSpeed <= CUT_MAX_PROGRESS_SPEED;
-          if (pathLen >= CUT_MIN_PATH && arcJump > CUT_RATIO * pathLen && plausible) {
+          // Stackable detection reasons:
+          // - isShortcut: classic shortcut (course arc jump > CUT_RATIO * ridden path).
+          // - isBypass: sustained multi-fix detour/bypass genuinely outside the
+          //   150 m course corridor (CAND_R), even when ratio <= 1.2 or saved <= 0.
+          const isShortcut = arcJump > CUT_RATIO * pathLen;
+          const isBypass = (i1 - i0 >= 2) && maxDev > CAND_R;
+          if (plausible && pathLen >= CUT_MIN_PATH && (isShortcut || isBypass)) {
             let depth = 0;
             const arcPts = course.slice(j, j2 + 1);
             for (let a = 0; a < arcPts.length; a += 3) {
@@ -469,18 +482,23 @@
             }
             const roadFrac = nSamples ? onRoad / nSamples : 0;
             // Tracker dropouts (maxDt > CUT_MAX_DT) are downgraded to artifact
-            // rather than flagged probable/uncertain. A 2-fix gap (i1 - i0 <= 1,
-            // zero intermediate fixes off-course) never placed the rider off the
-            // course, so cap it at uncertain even when a road lies under the chord.
-            const conf = chord < 30 || maxDt > CUT_MAX_DT || roadFrac < 0.4 ? "artifact"
-                       : i1 - i0 <= 1 ? "uncertain"
-                       : roadFrac >= 0.8 ? (maxDt <= 10 ? "confirmed" : "probable")
-                       : "uncertain";
+            // rather than flagged probable/uncertain. Multi-fix excursions beyond
+            // ROAD_CORRIDOR (2 km) leave the downloaded OSM road map, so they
+            // classify directly by cadence instead of failing roadFrac. Within
+            // the road corridor, a 2-fix gap (zero intermediate off-course fixes)
+            // never placed the rider off course, so cap it at uncertain.
+            const beyondCorridor = (i1 - i0 >= 2) && maxDev > ROAD_CORRIDOR;
+            const twoFix = (i1 - i0) <= 1;
+            const conf = chord < 30 || maxDt > CUT_MAX_DT ? "artifact"
+                       : beyondCorridor ? (maxDt <= 10 ? "confirmed" : "probable")
+                       : roadFrac >= 0.8 ? (twoFix ? "uncertain" : (maxDt <= 10 ? "confirmed" : "probable"))
+                       : roadFrac < 0.4 ? "artifact" : "uncertain";
             cuts.push({
               j0: j, j2, km: cum[j], arc, chord,
               saved: Math.round(saved), path: Math.round(pathLen),
               depth: Math.round(depth),
-              conf, roadFrac: Math.round(roadFrac * 100), maxDt,
+              conf, kind: isShortcut ? "shortcut" : "bypass", beyondCorridor,
+              roadFrac: Math.round(roadFrac * 100), maxDt,
               dur: durGap, t0: pts[i0][3],
               latlngs: course.slice(j, j2 + 1).map(p => [p[0], p[1]]),
               chordCoords: [[pts[i0][0], pts[i0][1]], [pts[i1][0], pts[i1][1]]],
@@ -533,7 +551,7 @@
 
   const api = {
     R, rad, hav, distPtSeg, driftMax, smoothDevs, otsu,
-    COVER_TOL, ROAD_TOL, CUT_MIN_ARC, CUT_MIN_PATH, CUT_RATIO,
+    COVER_TOL, ROAD_TOL, CAND_R, ROAD_CORRIDOR, CUT_MIN_ARC, CUT_MIN_PATH, CUT_RATIO,
     CUT_MAX_PATH_SPEED, CUT_MAX_PROGRESS_SPEED, CUT_MAX_DT, CONF_ORDER,
     medianCadence, reconstructTimes,
     courseCumulative, buildSegGrid, distToCourse, buildRoadGrid, distToRoad,
