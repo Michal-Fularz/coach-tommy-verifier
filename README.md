@@ -21,7 +21,9 @@ point `VERIFIER_TILE_URL` at a local `tiles/` copy.
 
 Pick an event, then select a rider in the sidebar. The map shows the official
 course (dark line), the rider's track, and any skipped course sections. The
-stats panel summarizes distance, coverage, off-course time and cuts.
+stats panel summarizes distance, coverage, off-course time and cuts. Use
+**Copy link** in the sidebar to share a direct deep link to the selected
+event, rider, and inspected cut (`?event=...&rider=...&cut=...`).
 
 Platform tracking can drop to ~30 s updates, which makes corner cuts
 ambiguous. To verify a rider properly, upload their 1 s Strava export
@@ -73,10 +75,13 @@ Uncheck **Adaptive** and use the slider to set a fixed threshold (5–60 m).
 
 Further reading:
 
+- [Product vision](docs/product-vision.md) — purpose, two-stage triage vs.
+  adjudication philosophy, and explicit non-goals.
 - [How matching works](docs/matching.md) — the matching algorithm, cut
   detection and every assumption behind the numbers.
 - [Tech stack & data pipeline](docs/tech-stack.md) — architecture, scripts
   and how to add an event.
+- [Roadmap / Todo](todo.md) and [Completed work](todo-done.md).
 
 ## Privacy
 

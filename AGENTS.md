@@ -1,8 +1,10 @@
 # AGENTS.md — coach-tommy-verifier
 
 Agent rules only. Reference material lives in `docs/` — link, don't copy:
-architecture/pipeline/hosting in `docs/tech-stack.md`, matching algorithm in
-`docs/matching.md`, tracking APIs in `docs/tracking-apis.md`.
+product vision in `docs/product-vision.md`, architecture/pipeline/hosting in
+`docs/tech-stack.md`, matching algorithm in `docs/matching.md`, tracking APIs
+in `docs/tracking-apis.md`, active tasks in `todo.md` (completed in
+`todo-done.md`).
 
 ## ⛔ Tile ban: do NOT download from tile.openstreetmap.org
 
@@ -28,19 +30,20 @@ the OSMF tile policy; repeated violations extend the block.
   placeholder already on disk poisons later runs.
 - The existing `tiles/` corpus in this repo (19,434 tiles, downloaded before
   the ban) is clean — do not re-download it.
-- Why we downloaded at all: the verifier page (GitHub Pages and local
-  `file://`) shows no basemap without tiles, because tiles are served from the
-  separate `coach-tommy-tiles` repo. That is a display dependency, not a
-  license to bulk-scrape OSMF servers. Prefer fixing the tile source
-  (mirror/provider) over fetching more tiles from the blocked host.
+- Why we downloaded at all: historically the verifier needed local tiles when
+  serving from the now-retired `coach-tommy-tiles` repo (production now uses
+  live CARTO Basemaps). Offline display convenience is not a license to
+  bulk-scrape OSMF servers — prefer fixing the tile source (mirror/provider)
+  over fetching more tiles from the blocked host.
 
 ## Reuse before writing new code
 
 Before writing a new script/exporter/integration, **search the repo for the
-existing pattern first** — `data/events/*/export_tracks.py`,
-`docs/tracking-apis.md`, `docs/tech-stack.md`. Events repeat by
-provider+layout (sledzkropki v1/v2, trackcourse); copy the closest existing
-exporter and adapt alias/event-id/quirks, don't invent a new API path.
+existing pattern first** — `export_sledzkropki.py`,
+`data/events/*/export_tracks.py`, `docs/tracking-apis.md`, `docs/tech-stack.md`.
+For new `sledzkropki.pl` events, use the parameterized `export_sledzkropki.py`
+(auto-detects v1/v2 layouts) instead of copy-pasting or inventing a one-off API
+path. For other providers, copy the closest existing exporter and adapt it.
 (Dec 2026: Pyra Trail was first exported via a one-off sledzgps
 `getTrackV2` script — duplicate of the documented v1 pattern; rewritten to
 match `brevet_niepodleglosci_2026_108`.)
@@ -55,10 +58,12 @@ match `brevet_niepodleglosci_2026_108`.)
   lists every bundled event; `data/app/event_config.js` (hand-maintained)
   decides chooser defaults. Edit visibility in `event_config.js`, never by
   hand-editing the generated manifest.
-- **Run the checks before pushing** (not documented elsewhere):
-  `node --test checks/load.test.mjs`, `node checks/reconstruct.test.mjs`,
-  `python3 checks/test_fit_reader.py`, `python3 -m unittest checks.test_corridor`
-  (or `python3 checks/test_corridor.py`).
+- **Run the checks before pushing** (also enforced in `.github/workflows/checks.yml`):
+  `node --test checks/load.test.mjs checks/layer0.test.mjs checks/rating.test.mjs checks/deeplink.test.mjs`,
+  `node scripts/check_rating_regression.mjs`,
+  `python3 checks/test_fit_reader.py`, `python3 -m unittest checks.test_corridor`,
+  `python3 -m unittest checks.test_export_sledzkropki`, plus
+  `node checks/reconstruct.test.mjs` when modifying alignment/matching code.
 - **Push to deploy:** GitHub Pages serves `main` directly; no build step.
   Basemap tiles are CARTO live (see `docs/tech-stack.md` → "Adding an
   event"); the old `coach-tommy-tiles` repo is retired.
