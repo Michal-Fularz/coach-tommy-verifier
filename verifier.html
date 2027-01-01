@@ -1104,10 +1104,11 @@ function ratingPin(sample) {
 function ratingOf(sample) {
   const rec = readRating(sample.sample_id);
   if (!rec) return null;
-  // stale-entry guard: a stored rating whose pin no longer matches this
-  // sample (queue regenerated, ids renumbered) must not be misapplied
-  if (rec.event && (rec.event !== sample.event || String(rec.rider_bib) !== String(sample.rider_bib) ||
-      rec.km !== sample.cut.km || rec.arc !== sample.cut.arc)) return null;
+  // stale-entry guard: legacy unpinned records (missing event) or stored
+  // ratings whose pin no longer matches this sample (queue regenerated,
+  // ids renumbered) must not be misapplied
+  if (!rec.event || rec.event !== sample.event || String(rec.rider_bib) !== String(sample.rider_bib) ||
+      rec.km !== sample.cut.km || rec.arc !== sample.cut.arc) return null;
   return rec;
 }
 // a sample counts as rated only once it has a label — confidence/tags/note
