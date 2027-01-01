@@ -3,7 +3,9 @@
 // Covers the blinding contract for Layer-0-rejected fallback cuts,
 // save/export/import preservation of `revealed`, detector_hash mismatch
 // warning, loading guard, and post-reveal live-vs-queued drift notes.
-import { readFileSync } from 'fs';
+import { readFileSync, writeFileSync, unlinkSync } from 'fs';
+import { execFileSync } from 'child_process';
+import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { test } from 'node:test';
@@ -174,4 +176,56 @@ test('saveRating and revealRating ignore edits while loading and renderRatingPan
   patchState({ loading: false, revealed: true, liveCut: { ...SAMPLE.cut, conf: 'uncertain', roadFrac: 62, saved: 200 } });
   vm.runInContext('saveRating({ label: "Clear cut" }); renderRatingPanel();', sb);
   assert.match(getEl('ratingReveal').textContent, /live: uncertain, road 62%, saved 200 m/i);
+});
+
+test('importRatings refuses unpinned sample_id-only records when detector_hash is missing or mismatched', async () => {
+  const { sb, storage, getEl, setState } = makeRatingSandbox();
+  setState({ samples: [SAMPLE], idx: 0, revealed: false, loading: false, targetCut: SAMPLE.cut, liveCut: SAMPLE.cut, detectorHash: 'livehash1' });
+  sb.showRatingSample = () => {};
+
+  // Pre-pinning export: no detector_hash, no event/bib/km/arc — must be skipped, not silently matched by sample_id.
+  const unpinnedNoHash = JSON.stringify({
+    exported_at: '2026-12-15T19:33:41.966Z',
+    ratings: [{ sample_id: SAMPLE.sample_id, label: 'Clear cut', confidence: 'high', tags: [], note: '' }],
+  });
+  await new Promise(resolve => {
+    sb.importRatings({ text: () => Promise.resolve(unpinnedNoHash) });
+    Promise.resolve().then(() => Promise.resolve().then(resolve));
+  });
+  assert.equal(storage.size, 0, 'unpinned export without detector_hash must not write to storage');
+  assert.match(getEl('ratingImportStatus').textContent, /1 skipped/i);
+  assert.match(getEl('ratingImportStatus').textContent, /detector_hash/i);
+
+  // Unpinned export with mismatched detector_hash must also be skipped.
+  const unpinnedBadHash = JSON.stringify({
+    detector_hash: 'oldhash9',
+    ratings: [{ sample_id: SAMPLE.sample_id, label: 'Clear cut', confidence: 'high', tags: [], note: '' }],
+  });
+  await new Promise(resolve => {
+    sb.importRatings({ text: () => Promise.resolve(unpinnedBadHash) });
+    Promise.resolve().then(() => Promise.resolve().then(resolve));
+  });
+  assert.equal(storage.size, 0, 'unpinned export with mismatched detector_hash must not write to storage');
+  assert.match(getEl('ratingImportStatus').textContent, /1 skipped/i);
+  assert.match(getEl('ratingImportStatus').textContent, /detector_hash mismatch/i);
+});
+
+test('check_rating_regression.mjs refuses unpinned export without matching detector_hash', () => {
+  const tmpPath = join(tmpdir(), `ct-unpinned-test-${Date.now()}.json`);
+  writeFileSync(tmpPath, JSON.stringify({
+    exported_at: '2026-12-15T19:33:41.966Z',
+    ratings: [{ sample_id: 'pyra300-003', label: 'Clear cut', confidence: 'high' }],
+  }));
+  try {
+    assert.throws(
+      () => execFileSync(process.execPath, [join(root, 'scripts', 'check_rating_regression.mjs'), tmpPath], { encoding: 'utf8', stdio: 'pipe' }),
+      err => {
+        const msg = (err.stderr || '') + (err.stdout || '');
+        assert.match(msg, /unpinned|detector_hash/i);
+        return true;
+      }
+    );
+  } finally {
+    try { unlinkSync(tmpPath); } catch {}
+  }
 });

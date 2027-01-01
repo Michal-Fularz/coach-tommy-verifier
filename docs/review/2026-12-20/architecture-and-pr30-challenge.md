@@ -49,6 +49,9 @@ Instead, PR #30 added 712 lines in `scripts/prototype_map_veto.mjs`, 228 lines i
 
 ### 3.2 The 26 partial human labels are too noisy to judge Layer 1 cleanly
 
+> [!IMPORTANT]
+> **Erratum (2027-01-01 audit):** The table below joined pre-pinning `~/Desktop/rating-export.json` (`exported_at: 2026-12-15T19:33:41Z`, `sample_id`-only) against the *regenerated* `fbf7672` `data/rating/queue.json` (`2026-12-15T20:59:07Z`), scrambling **25 of 26 `sample_id`s** (the ratings were actually made against `67d0450`, `2026-12-15T17:04:36Z`). When joined to the true `67d0450` samples, the owner's 26 ratings were clean and self-consistent (`pyra300-003` `"shop detour"` was `#315` at km 235.8, while `#307`'s 180 km wrap was `pyra300-001` correctly labeled `"Abandoned — returned to start"`). Those 26 true ratings are now permanently pinned in [data/rating/ratings-2026-12-15-pinned.json](../../../data/rating/ratings-2026-12-15-pinned.json), and `check_rating_regression.mjs` / `importRatings()` now refuse silent `sample_id`-only matching across mismatched hashes.
+
 Inspecting both `data/rating/queue.json` and `~/Desktop/rating-export.json` reveals why the headline *"Layer 1 vetoed 3/9 human Clear cuts"* needs scrutiny:
 
 | Sample | Layer-1 vetoed? | Queue geometry | Owner label / note | Observation |

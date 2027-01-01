@@ -119,3 +119,68 @@ test('bracketFixes handles pre-start fix that is already <= lo + 5', () => {
   const s = [0, 0, 50, 95, 410, 500];
   assert.deepEqual(M.bracketFixes(s, 100, 400), [3, 4]);
 });
+
+test('bracketFixes walks i0 back across frozen-s off-course plateau to departure fix', () => {
+  // Fixes 3..5 are >150 m off-course so projectTrack freezes s at fix 2 (95 m).
+  const s = [0, 50, 95, 95, 95, 95, 410, 500];
+  const d = [2, 3, 5, 180, 350, 520, 4, 2];
+  assert.deepEqual(M.bracketFixes(s, 100, 400, d), [2, 6]);
+});
+
+test('bracketFixes does not rewind past stationary on-course fixes', () => {
+  // Rider stood still on the course (d <= COVER_TOL) before crossing the gap.
+  const s = [0, 95, 95, 95, 410];
+  const d = [2, 4, 4, 4, 3];
+  assert.deepEqual(M.bracketFixes(s, 100, 400, d), [3, 4]);
+});
+
+test('large off-course bypass with frozen s is kept with honest path, dur, and saved', () => {
+  // 2,000 m U-shaped detour course: (0,0) -> (0,400) -> (1200,400) -> (1200,0) -> (1400,0)
+  // Rider rides straight along y=0 (bypass = 1,200 m over 7x30 s = 210 s), staying >150 m from
+  // the course in the middle so HMM freezes s=0 on intermediate fixes 1..6.
+  const course = [pt(0, 0), pt(0, 400), pt(1200, 400), pt(1200, 0), pt(1400, 0)].map(([a, b]) => [a, b]);
+  const cum = M.courseCumulative(course);
+  const roadGrid = M.buildRoadGrid([{ pts: [[LAT0, LNG0], [LAT0, LNG0 + 1400 / M_PER_LNG]], t: 'secondary' }]);
+  const cover = new Uint8Array([0, 0, 0, 1]);
+  const pts = [];
+  for (let i = 0; i <= 7; i++) pts.push(pt((1200 * i) / 7, 0, i * 30));
+  pts.push(pt(1400, 0, 240));
+  const proj = {
+    s: [0, 0, 0, 0, 0, 0, 0, 2000, 2200],
+    d: [0, 171, 343, 400, 400, 343, 171, 0, 0],
+    cover,
+  };
+  const { cuts } = M.detectCuts(pts, proj, course, cum, roadGrid);
+  assert.equal(cuts.length, 1);
+  assert.equal(cuts[0].dur, 210);
+  assert.ok(Math.abs(cuts[0].path - 1200) <= 10, `expected path ~1200, got ${cuts[0].path}`);
+  assert.ok(Math.abs(cuts[0].saved - 800) <= 10, `expected saved ~800, got ${cuts[0].saved}`);
+  assert.equal(cuts[0].conf, 'probable');
+});
+
+test('off-course shop detour (path > arc) with frozen s is not falsely flagged as a shortcut', () => {
+  // 440 m course arc bypassed by a 1,200 m southward shop detour (d up to 500 m, frozen s=0).
+  const course = [pt(0, 0), pt(0, 120), pt(200, 120), pt(200, 0), pt(350, 0)].map(([a, b]) => [a, b]);
+  const cum = M.courseCumulative(course);
+  const roadGrid = M.buildRoadGrid([
+    { pts: [[LAT0, LNG0], [LAT0 - 500 / M_PER_LAT, LNG0 + 100 / M_PER_LNG], [LAT0, LNG0 + 200 / M_PER_LNG]], t: 'residential' },
+  ]);
+  const cover = new Uint8Array([0, 0, 0, 1]);
+  const pts = [
+    pt(0, 0, 0),
+    pt(30, -200, 30),
+    pt(60, -400, 60),
+    pt(100, -500, 120),
+    pt(140, -350, 180),
+    pt(175, -180, 210),
+    pt(200, 0, 240),
+    pt(350, 0, 270),
+  ];
+  const proj = {
+    s: [0, 0, 0, 0, 0, 0, 440, 590],
+    d: [0, 202, 404, 510, 355, 182, 0, 0],
+    cover,
+  };
+  const { cuts } = M.detectCuts(pts, proj, course, cum, roadGrid);
+  assert.equal(cuts.length, 0);
+});
