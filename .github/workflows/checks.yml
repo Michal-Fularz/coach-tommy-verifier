@@ -1,0 +1,33 @@
+name: Checks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Node tests
+        run: node --test checks/load.test.mjs checks/layer0.test.mjs checks/rating.test.mjs
+      - name: Run FIT reader tests
+        run: python3 checks/test_fit_reader.py
+      - name: Run corridor tests
+        run: python3 -m unittest checks.test_corridor
