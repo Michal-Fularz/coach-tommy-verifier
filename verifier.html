@@ -486,11 +486,23 @@ const cutLayers = new Map(); // cut object -> Leaflet polyline (for evidence fly
 function isTargetCut(c) {
   return !!(ratingState && ratingState.liveCut && c === ratingState.liveCut);
 }
+function fmtSaved(saved) {
+  const n = Math.round(saved);
+  return n >= 0 ? `saved ${n} m` : `+${-n} m longer`;
+}
+function fmtRoad(c, verbose) {
+  if (c.beyondCorridor) return "outside 2 km road map";
+  return verbose ? `on road: ${c.roadFrac}%` : `road ${c.roadFrac}%`;
+}
+function isLongerBypass(c) {
+  return !!(c && c.kind === "bypass" && c.saved <= 0);
+}
 function fmtFacts(c) {
   const arcTxt = c.arc >= 1000 ? `${(c.arc / 1000).toFixed(2)} km` : `${Math.round(c.arc)} m`;
   const pathTxt = c.path != null ? (c.path >= 1000 ? `${(c.path / 1000).toFixed(2)} km` : `${Math.round(c.path)} m`) : "?";
+  const savedTxt = c.saved != null ? ` · ${fmtSaved(c.saved)}` : "";
   const durTxt = c.dur != null ? (c.dur < 120 ? `${Math.round(c.dur)} s` : fmtDur(c.dur)) : "?";
-  return `km ${(c.km / 1000).toFixed(1)} · arc ${arcTxt} · path ${pathTxt} · dur ${durTxt} · max gap ${Math.round(c.maxDt)} s`;
+  return `km ${(c.km / 1000).toFixed(1)} · arc ${arcTxt} · path ${pathTxt}${savedTxt} · dur ${durTxt} · max gap ${Math.round(c.maxDt)} s`;
 }
 function drawCuts(cuts) {
   cutsLayer.clearLayers();
@@ -521,10 +533,10 @@ function drawCuts(cuts) {
           : dimmed
             ? `<b>Other section on same ride</b><br>at km ${(c.km / 1000).toFixed(1)} (not the active sample)`
             : `<b>Skipped section</b><br>${fmtFacts(c)}<br>Rate this situation in the panel.`)
-      : `<b>${target ? "Target section" : dimmed ? "Other section" : "Skipped section"}</b> <span style="color:${CONF_COLOR[c.conf]}">${c.conf}</span><br>at km ${(c.km / 1000).toFixed(1)} of course<br>` +
+      : `<b>${target ? "Target section" : dimmed ? "Other section" : isLongerBypass(c) ? "Detour / bypass" : "Skipped section"}</b> <span style="color:${CONF_COLOR[c.conf]}">${c.conf}</span><br>at km ${(c.km / 1000).toFixed(1)} of course<br>` +
         `course arc: ${Math.round(c.arc)} m<br>rider traveled: ${Math.round(c.path)} m<br>` +
-        `time: ${fmtDur(c.dur)} · saved ${Math.round(c.saved)} m · depth ${Math.round(c.depth)} m<br>` +
-        `on road: ${c.roadFrac}% · fix gap up to ${Math.round(c.maxDt)} s${c.maxDt > CUT_MAX_DT ? " (signal gap → artifact)" : ""}`;
+        `time: ${fmtDur(c.dur)} · ${fmtSaved(c.saved)} · depth ${Math.round(c.depth)} m<br>` +
+        `${fmtRoad(c, true)} · fix gap up to ${Math.round(c.maxDt)} s${c.maxDt > CUT_MAX_DT ? " (signal gap → artifact)" : ""}`;
     arc.bindPopup(popupHtml, { maxWidth: Math.min(320, Math.max(220, window.innerWidth * 0.85)) });
     cutLayers.set(c, arc);
     L.polyline(c.pathCoords && c.pathCoords.length ? c.pathCoords : c.chordCoords, {
@@ -708,12 +720,12 @@ function showStats(rider, pts, a, cov, cuts, source, tol) {
   };
   const confirmed = cuts.filter(c => c.conf === "confirmed");
   const possible = cuts.filter(c => c.conf !== "confirmed");
-  const cutSub = c => `${Math.round(c.arc)} m skipped · saved ${Math.round(c.saved)} m · depth ${Math.round(c.depth)} m · road ${c.roadFrac}% · gap ${Math.round(c.maxDt)} s · ${fmtDur(c.dur)}`;
+  const cutSub = c => `${Math.round(c.arc)} m skipped · ${fmtSaved(c.saved)} · depth ${Math.round(c.depth)} m · ${fmtRoad(c, false)} · gap ${Math.round(c.maxDt)} s · ${fmtDur(c.dur)}`;
   if (confirmed.length) {
     const h = document.createElement("h2"); h.textContent = "Confirmed cuts — tap to view"; evBox.appendChild(h);
     for (const c of confirmed) {
       mkRow(evBox, "confirmed",
-        `km ${(c.km / 1000).toFixed(1)} — Confirmed cut`,
+        `km ${(c.km / 1000).toFixed(1)} — ${isLongerBypass(c) ? "Detour / bypass (confirmed)" : "Confirmed cut"}`,
         cutSub(c),
         () => flyToCut(c));
     }
@@ -728,7 +740,7 @@ function showStats(rider, pts, a, cov, cuts, source, tol) {
     det.appendChild(holder);
     for (const c of possible) {
       mkRow(holder, "potential",
-        `km ${(c.km / 1000).toFixed(1)} — Possible cut (${c.conf})`,
+        `km ${(c.km / 1000).toFixed(1)} — ${isLongerBypass(c) ? `Detour / bypass (${c.conf})` : `Possible cut (${c.conf})`}`,
         cutSub(c),
         () => flyToCut(c));
     }
@@ -1400,7 +1412,8 @@ function renderRatingPanel() {
       const live = st.liveCut;
       const liveDiffers = live && (
         live.conf !== c.conf ||
-        live.roadFrac !== c.roadFrac ||
+        !!live.beyondCorridor !== !!c.beyondCorridor ||
+        (!live.beyondCorridor && live.roadFrac !== c.roadFrac) ||
         live.saved !== c.saved ||
         live.depth !== c.depth ||
         Math.round(live.maxDt) !== Math.round(c.maxDt)
@@ -1408,9 +1421,9 @@ function renderRatingPanel() {
       const driftNote = !live
         ? " (queued snapshot — no longer flagged by live detector)"
         : liveDiffers
-          ? ` (queued snapshot — live: ${live.conf}, road ${live.roadFrac}%, saved ${live.saved} m, depth ${live.depth} m, max gap ${Math.round(live.maxDt)} s)`
+          ? ` (queued snapshot — live: ${live.conf}, ${fmtRoad(live, false)}, ${fmtSaved(live.saved)}, depth ${live.depth} m, max gap ${Math.round(live.maxDt)} s)`
           : "";
-      reveal.textContent = `Revealed: ${sample.rider_name} (#${sample.rider_bib}) · ${c.conf} · road ${c.roadFrac}% · saved ${c.saved} m · depth ${c.depth} m · max gap ${c.maxDt} s${driftNote}`;
+      reveal.textContent = `Revealed: ${sample.rider_name} (#${sample.rider_bib}) · ${c.conf} · ${fmtRoad(c, false)} · ${fmtSaved(c.saved)} · depth ${c.depth} m · max gap ${c.maxDt} s${driftNote}`;
     } else reveal.hidden = true;
   }
   const revealBtn = document.getElementById("ratingRevealBtn");

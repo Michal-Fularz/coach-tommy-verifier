@@ -47,6 +47,8 @@ test('valid dense on-road shortcut is confirmed', () => {
   const { cuts } = M.detectCuts(pts, proj, course, cum, roadGrid);
   assert.equal(cuts.length, 1);
   assert.equal(cuts[0].conf, 'confirmed');
+  assert.equal(cuts[0].kind, 'shortcut');
+  assert.equal(cuts[0].beyondCorridor, false);
   assert.equal(cuts[0].saved, 200);
 });
 
@@ -163,8 +165,51 @@ test('large off-course bypass with frozen s is kept with honest path, dur, and s
   assert.equal(cuts[0].conf, 'probable');
 });
 
-test('off-course shop detour (path > arc) with frozen s is not falsely flagged as a shortcut', () => {
-  // 440 m course arc bypassed by a 1,200 m southward shop detour (d up to 500 m, frozen s=0).
+test('bracketFixes walks i0 back across non-frozen 31-150 m off-course fixes and walks i1 forward without crossing s < hi', () => {
+  // Non-frozen nudged-s off-course fixes (31-150 m, like zs50-002): HMM nudges s slightly
+  // while d > COVER_TOL on both departure (fixes 2..4) and rejoin (fixes 5..6).
+  const s = [0, 80, 92, 98, 103, 405, 420, 450, 500];
+  const d = [4, 12, 45, 85, 110, 75, 42, 8, 3];
+  assert.deepEqual(M.bracketFixes(s, 100, 400, d), [1, 7]);
+
+  // Regression for brevet108-003 pre-start wrap: fix 2 sits off-course near finish
+  // (s=108000 >= hi=400, d=65 > COVER_TOL) followed by race start (s=23 < hi).
+  // The s[i1 + 1] >= hi guard MUST stop i1 at 2 instead of walking into s=23.
+  const sWrap = [10, 95, 108000, 23, 50, 90, 410];
+  const dWrap = [5, 8, 65, 6, 4, 5, 3];
+  assert.deepEqual(M.bracketFixes(sWrap, 100, 400, dWrap), [1, 2]);
+});
+
+test('stackable bypass rule flags multi-fix >150 m off-course detours (ratio < 1.2 and saved < 0) but ignores <=150 m parallel GPS drift', () => {
+  assert.equal(M.CAND_R, 150);
+  assert.equal(M.ROAD_CORRIDOR, 2000);
+
+  // 1) Multi-fix >150 m shorter bypass with ratio < 1.2 (e.g. korba2025-001 / korba2026-002):
+  //    course arc = 1,100 m: (0,0) -> (0,250) -> (600,250) -> (600,0) -> (800,0)
+  //    rider detours south via y=-400 m, path ≈ 1,000 m (ratio ≈ 1.10 < 1.2, saved ≈ 100 m > 0, maxDev = 400 > 150).
+  const courseShort = [pt(0, 0), pt(0, 250), pt(600, 250), pt(600, 0), pt(800, 0)].map(([a, b]) => [a, b]);
+  const cumShort = M.courseCumulative(courseShort);
+  const roadShort = M.buildRoadGrid([{
+    pts: [[LAT0, LNG0], [LAT0 - 400 / M_PER_LAT, LNG0 + 300 / M_PER_LNG], [LAT0, LNG0 + 600 / M_PER_LNG]],
+    t: 'secondary',
+  }]);
+  const ptsShort = [
+    pt(0, 0, 0), pt(150, -200, 30), pt(300, -400, 60), pt(450, -200, 90), pt(600, 0, 120), pt(800, 0, 150),
+  ];
+  const projShort = {
+    s: [0, 0, 0, 0, cumShort[3], cumShort[4]],
+    d: [0, 250, 400, 250, 0, 0],
+    cover: new Uint8Array([0, 0, 0, 1]),
+  };
+  const resShort = M.detectCuts(ptsShort, projShort, courseShort, cumShort, roadShort);
+  assert.equal(resShort.cuts.length, 1);
+  assert.equal(resShort.cuts[0].kind, 'bypass');
+  assert.equal(resShort.cuts[0].beyondCorridor, false);
+  assert.equal(resShort.cuts[0].conf, 'probable');
+  assert.ok(resShort.cuts[0].saved > 0 && resShort.cuts[0].arc / resShort.cuts[0].path < M.CUT_RATIO);
+
+  // 2) Off-course shop / longer asphalt detour (path > arc, saved < 0, maxDev = 510 > 150):
+  //    440 m course arc bypassed by a ~1,150 m southward detour -> flagged with kind: 'bypass' and saved < 0.
   const course = [pt(0, 0), pt(0, 120), pt(200, 120), pt(200, 0), pt(350, 0)].map(([a, b]) => [a, b]);
   const cum = M.courseCumulative(course);
   const roadGrid = M.buildRoadGrid([
@@ -187,7 +232,72 @@ test('off-course shop detour (path > arc) with frozen s is not falsely flagged a
     cover,
   };
   const { cuts } = M.detectCuts(pts, proj, course, cum, roadGrid);
-  assert.equal(cuts.length, 0);
+  assert.equal(cuts.length, 1);
+  assert.equal(cuts[0].kind, 'bypass');
+  assert.ok(cuts[0].saved < 0, `expected negative saved for longer detour, got ${cuts[0].saved}`);
+
+  // 3) Shallow <= 150 m parallel GPS drift with ratio <= 1.2 must NOT trigger isBypass.
+  const straightCourse = [pt(0, 0), pt(500, 0), pt(600, 0)].map(([a, b]) => [a, b]);
+  const cumStraight = M.courseCumulative(straightCourse);
+  const driftPts = [
+    pt(0, 0, 0), pt(125, -80, 30), pt(250, -120, 60), pt(375, -80, 90), pt(500, 0, 120), pt(600, 0, 140),
+  ];
+  const driftProj = {
+    s: [0, 125, 250, 375, 500, 600],
+    d: [0, 80, 120, 80, 0, 0],
+    cover: new Uint8Array([0, 1]),
+  };
+  const driftRes = M.detectCuts(driftPts, driftProj, straightCourse, cumStraight, null);
+  assert.equal(driftRes.cuts.length, 0);
+});
+
+test('beyondCorridor (>2000 m, multi-fix) classifies by cadence without roadGrid, but respects maxDt > 120 s and 2-fix guard', () => {
+  // Course loops north (4,000 m arc); rider rides 2,500 m south (beyond ROAD_CORRIDOR = 2,000 m) with empty roadGrid.
+  const course = [pt(0, 0), pt(0, 1000), pt(2000, 1000), pt(2000, 0), pt(2200, 0)].map(([a, b]) => [a, b]);
+  const cum = M.courseCumulative(course);
+  const cover = new Uint8Array([0, 0, 0, 1]);
+
+  // Multi-fix with 30 s cadence (maxDt <= 120 s) and empty roadGrid -> probable, beyondCorridor = true.
+  const ptsProb = [
+    pt(0, 0, 0),
+    pt(300, -1200, 100),
+    pt(700, -2400, 220),
+    pt(1300, -2400, 340),
+    pt(1700, -1200, 460),
+    pt(2000, 0, 580),
+    pt(2200, 0, 610),
+  ];
+  const projProb = {
+    s: [0, 0, 0, 0, 0, cum[3], cum[4]],
+    d: [0, 1237, 2500, 2500, 1237, 0, 0],
+    cover,
+  };
+  const probRes = M.detectCuts(ptsProb, projProb, course, cum, null);
+  assert.equal(probRes.cuts.length, 1);
+  assert.equal(probRes.cuts[0].beyondCorridor, true);
+  assert.equal(probRes.cuts[0].roadFrac, 0);
+  assert.equal(probRes.cuts[0].conf, 'probable');
+
+  // Dropout (maxDt = 150 s > CUT_MAX_DT) beyond 2 km still becomes artifact.
+  const ptsDrop = ptsProb.map((p, i) => [p[0], p[1], p[2], i >= 3 ? p[3] + 30 : p[3], p[4]]);
+  const dropRes = M.detectCuts(ptsDrop, projProb, course, cum, null);
+  assert.equal(dropRes.cuts.length, 1);
+  assert.equal(dropRes.cuts[0].beyondCorridor, true);
+  assert.equal(dropRes.cuts[0].conf, 'artifact');
+
+  // 2-fix gap (i1 - i0 === 1, maxDt = 100 s <= 120 s) even with d > 2000 m is NOT auto-promoted (beyondCorridor = false -> artifact).
+  const courseTwo = [pt(0, 0), pt(0, 500), pt(1000, 500), pt(1000, 0), pt(1200, 0)].map(([a, b]) => [a, b]);
+  const cumTwo = M.courseCumulative(courseTwo);
+  const ptsTwo = [pt(0, 0, 0), pt(1000, 0, 100), pt(1200, 0, 120)];
+  const projTwo = {
+    s: [0, cumTwo[3], cumTwo[4]],
+    d: [2500, 0, 0],
+    cover,
+  };
+  const twoRes = M.detectCuts(ptsTwo, projTwo, courseTwo, cumTwo, null);
+  assert.equal(twoRes.cuts.length, 1);
+  assert.equal(twoRes.cuts[0].beyondCorridor, false);
+  assert.equal(twoRes.cuts[0].conf, 'artifact');
 });
 
 test('projOnSeg scales longitude by cos(lat) and preserves strict [0, 1] bounds', () => {

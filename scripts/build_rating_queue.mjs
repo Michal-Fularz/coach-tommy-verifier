@@ -81,7 +81,8 @@ for (const name of EVENTS) {
         event: name, rider_bib: String(rider.bib), rider_name: rider.name,
         km: Math.round(c.km), arc: Math.round(c.arc), saved: Math.round(c.saved),
         depth: Math.round(c.depth), roadFrac: c.roadFrac, maxDt: Math.round(c.maxDt),
-        conf: c.conf, path: Math.round(c.path), dur: Math.round(c.dur),
+        conf: c.conf, kind: c.kind, beyondCorridor: !!c.beyondCorridor,
+        path: Math.round(c.path), dur: Math.round(c.dur),
         chord: Math.round(c.chord),
         latlngs: c.latlngs.map(p => [p[0], p[1]]),
         chordCoords: c.chordCoords.map(p => [p[0], p[1]]),
@@ -256,6 +257,7 @@ function emit(c, isRerate) {
     cut: {
       km: c.km, arc: c.arc, saved: c.saved, depth: c.depth,
       roadFrac: c.roadFrac, maxDt: c.maxDt, conf: c.conf,
+      kind: c.kind, beyondCorridor: !!c.beyondCorridor,
       path: c.path, dur: c.dur, chord: c.chord,
       latlngs: c.latlngs, chordCoords: c.chordCoords, pathCoords: c.pathCoords,
     },

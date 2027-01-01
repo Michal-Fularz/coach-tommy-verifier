@@ -184,20 +184,20 @@ becomes a reported cut when all of the following hold:
    matched at or after the gap end (`s[i1] >= cum[j2]`) *only after* seeing at
    least one prior fix at or before the gap start (`s[i] <= cum[j] + 5`). Then
    walk `i0` backward from `i1 - 1` to the nearest fix with
-   `s[i0] <= cum[j] + 5`, and continue walking `i0` backward across any
-   frozen-`s` off-course plateau (`s[i0 - 1] === s[i0]` while
-   `d[i0] > COVER_TOL`, created when `projectTrack` carries `prevBest.s`
-   forward beyond `CAND_R = 150 m`). Because `s` is not globally sorted
+   `s[i0] <= cum[j] + 5`. When the deviation series `d` is supplied, also walk
+   `i0` backward (`while (i0 > 0 && d[i0] > COVER_TOL && s[i0 - 1] <= lo + 5)`)
+   and `i1` forward (`while (i1 < s.length - 1 && d[i1] > COVER_TOL && s[i1 + 1] >= hi)`)
+   across off-course fixes — covering both `> CAND_R` frozen-`s` plateaus and
+   `31–150 m` off-course fixes where HMM nudges `s` slightly, while strictly
+   preserving the bracket bounds so `i1` never wraps across a pre-start
+   finish-area jump into the race start. Because `s` is not globally sorted
    (pre-start standing near the finish area, crossing loops, post-abandon
    returns to start), this prevents bracketing a gap with fixes from a
-   different visit to the same location while ensuring multi-kilometer
-   off-course bypasses and detours are measured from their true departure fix
-   rather than the last off-course fix right before rejoining.
+   different visit to the same location while measuring bypasses and detours
+   from their true departure to rejoin fixes.
 3. The ridden path between those fixes is at least **15 m**
    (`CUT_MIN_PATH`) — fixes must actually differ.
-4. The matched progress jump exceeds **1.2 ×** the ridden path (`CUT_RATIO`) —
-   the rider saved at least ~17% relative to the matched arc jump.
-5. **Layer-0 physical sanity gate (bug-class invariants, no threshold tuning):**
+4. **Layer-0 physical sanity gate (bug-class invariants, no threshold tuning):**
    - **`saved <= arc`** (`arcJump - pathLen <= arc`): you cannot save more
      meters than the entire skipped section. Rejects HMM loop-wraps (e.g.
      skipping 180 km while reporting 314 km saved) and dense bracket overshoot
@@ -208,12 +208,24 @@ becomes a reported cut when all of the following hold:
      HMM teleports across loops even when the rider barely moved (`pathLen`
      is tiny), while keeping fast descents and switchback cuts (108 km/h
      course-progress ceiling).
+5. **Stackable detection reasons (`kind: "shortcut" | "bypass"`)**: once
+   Layer-0 physics and `CUT_MIN_PATH` pass, a run is reported if **either**:
+   - **Shortcut (`isShortcut`)**: the matched progress jump exceeds **1.2 ×**
+     the ridden path (`arcJump > CUT_RATIO * pathLen`) — classic shortcut
+     saving at least ~17% relative to the matched arc jump.
+   - **Bypass (`isBypass`)**: sustained multi-fix excursion genuinely outside
+     the **150 m** HMM course corridor (`i1 - i0 >= 2 && maxDev > CAND_R`,
+     where `maxDev` is the maximum `proj.d[i]` over `i0..i1`). Catches large
+     shorter bypasses with `ratio < 1.2`, longer asphalt detours, and shop
+     detours skipping a course arc (`saved <= 0`), without flooding on
+     `31–150 m` city/sidewalk GPS drift.
 
-Each reported cut records the skipped arc length, meters saved
-(`arcJump − pathLen`), and the **depth**: for sampled points along the
-skipped arc, the minimum distance to the bypass path, maximized over arc
-points. Depth separates real shortcuts from tight racing lines that graze
-the same terrain.
+Each reported cut records `kind` (`"shortcut"` when `isShortcut` holds,
+otherwise `"bypass"`), `beyondCorridor` (boolean), the skipped arc length,
+signed meters saved (`arcJump − pathLen`, displayed as `+N m longer` when
+negative), and the **depth**: for sampled points along the skipped arc, the
+minimum distance to the bypass path, maximized over arc points. Depth separates
+real shortcuts from tight racing lines that graze the same terrain.
 
 ### 5. Confidence classification
 
@@ -246,16 +258,30 @@ fix) between consecutive fixes inside the cut. Tracking platforms drop to
 making straight-lined corners ambiguous; gaps above **120 s** (`CUT_MAX_DT`,
 over 2 minutes without signal) are tracker dropouts, not probable shortcuts.
 
-Combining the three:
+**Beyond-corridor rule (`ROAD_CORRIDOR = 2000 m`)** — `download_roads.py`
+downloads OSM roads only within a **2,000 m** corridor around the official
+course (`CORRIDOR_M = 2000`). When a rider leaves the course for multiple fixes
+past that boundary (`beyondCorridor = (i1 - i0 >= 2) && maxDev > ROAD_CORRIDOR`),
+`roadFrac` would spuriously drop toward 0% simply because roads are not mapped
+there. Those multi-fix beyond-corridor excursions bypass the `roadFrac` gate and
+classify directly by fix cadence (`confirmed` if `maxDt <= 10 s`, `probable` if
+`10 s < maxDt <= 120 s`), while still honoring `chord < 30 m` and
+`maxDt > 120 s` (`artifact`). In non-blind UI views they display
+`outside 2 km road map` instead of a misleading road percentage. A 2-fix gap
+(`i1 - i0 <= 1`) never sets `beyondCorridor`.
+
+Combining the signals:
 
 | Condition | Class |
 |---|---|
 | Chord between bracketing fixes < 30 m | `artifact` (no real movement) |
 | Longest gap without signal `maxDt > 120 s` (`CUT_MAX_DT`) | `artifact` (signal dropout) |
-| Bypass road fraction < 40 % (no separate bypass road under the path) | `artifact` (GPS drift / straightlined curve) |
-| Only 2 bracketing fixes (`i1 - i0 ≤ 1`, zero intermediate off-course fixes) | `uncertain` (capped — GPS never placed rider off-course) |
+| Multi-fix excursion beyond 2 km road corridor (`i1 - i0 ≥ 2 && maxDev > ROAD_CORRIDOR`) and `maxDt ≤ 10 s` | `confirmed` |
+| Multi-fix excursion beyond 2 km road corridor (`i1 - i0 ≥ 2 && maxDev > ROAD_CORRIDOR`) and `10 s < maxDt ≤ 120 s` | `probable` |
 | Bypass road fraction ≥ 80 %, ≥1 off-course fix, **and** `maxDt ≤ 10 s` | `confirmed` |
 | Bypass road fraction ≥ 80 %, ≥1 off-course fix, **and** sparse fixes (`10 s < maxDt ≤ 120 s`) | `probable` |
+| Bypass road fraction ≥ 80 %, **but** only 2 bracketing fixes (`i1 - i0 ≤ 1`, zero intermediate off-course fixes) | `uncertain` (capped — GPS never placed rider off-course) |
+| Bypass road fraction < 40 % (no separate bypass road under the path) | `artifact` (GPS drift / straightlined curve) |
 | Otherwise (`40 % ≤ roadFrac < 80 %`) | `uncertain` |
 
 `confirmed` renders dark red; `probable`, `uncertain` and `artifact` render
