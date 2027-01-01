@@ -10,7 +10,7 @@ Active and upcoming work only. For completed items see
 
 - [ ] Complete the 150-unique / 173-total blind rating pass in
   `verifier.html?rating=1` against [`data/rating/queue.json`](data/rating/queue.json)
-  (`detector_hash: 967b3ed13c65d740`), export pinned ratings, and measure:
+  (`detector_hash: c496a8e7c4822b48`), export pinned ratings, and measure:
   - rater self-consistency (Cohen's κ on the 23 interleaved blind re-rates), and
   - real-world precision / false-positive rate on the 25-sample unbiased random stratum.
 

@@ -21,7 +21,7 @@ const pt = (x, y, t) => [LAT0 + y / M_PER_LAT, LNG0 + x / M_PER_LNG, 0, t, null]
 function makeUCourse() {
   const course = [pt(0, 0), pt(0, 100), pt(100, 100), pt(100, 0), pt(200, 0)].map(([a, b]) => [a, b]);
   const cum = M.courseCumulative(course);
-  const roads = [{ pts: [[LAT0, LNG0], [LAT0, LNG0 + 200 / M_PER_LNG]], t: 'unclassified' }];
+  const roads = [{ pts: [[LAT0, LNG0], [LAT0, LNG0 + 100 / M_PER_LNG], [LAT0, LNG0 + 200 / M_PER_LNG]], t: 'unclassified' }];
   const roadGrid = M.buildRoadGrid(roads);
   const cover = new Uint8Array([0, 0, 0, 1]); // segments 0..2 skipped (300 m arc)
   return { course, cum, roadGrid, cover };
@@ -86,13 +86,18 @@ test('long tracker dropout (maxDt > 120 s) is downgraded to artifact', () => {
 });
 
 test('fast descent / switchback cut (progressSpeed ~22 m/s, saved <= arc) is kept', () => {
-  // 450 m uncovered arc bypassed by 150 m in 20 s: pathSpeed = 7.5 m/s, progressSpeed = 22.5 m/s, saved = 300 <= 450.
+  // 450 m uncovered arc bypassed by 150 m in 20 s with an intermediate bypass fix:
+  // pathSpeed = 7.5 m/s, progressSpeed = 22.5 m/s, saved = 300 <= 450, maxDt = 12 s.
   const course = [pt(0, 0), pt(0, 150), pt(150, 150), pt(150, 0), pt(250, 0)].map(([a, b]) => [a, b]);
   const cum = M.courseCumulative(course);
-  const roadGrid = M.buildRoadGrid([{ pts: [[LAT0, LNG0], [LAT0, LNG0 + 250 / M_PER_LNG]], t: 'secondary' }]);
+  const segGrid = M.buildSegGrid(course);
+  const roadGrid = M.buildRoadGrid(
+    [{ pts: [[LAT0, LNG0], [LAT0, LNG0 + 150 / M_PER_LNG], [LAT0, LNG0 + 250 / M_PER_LNG]], t: 'secondary' }],
+    course, segGrid
+  );
   const cover = new Uint8Array([0, 0, 0, 1]);
-  const pts = [pt(0, 0, 0), pt(150, 0, 20), pt(250, 0, 35)];
-  const proj = { s: [0, 450, 550], d: [0, 0, 0], cover };
+  const pts = [pt(0, 0, 0), pt(75, 0, 12), pt(150, 0, 20), pt(250, 0, 35)];
+  const proj = { s: [0, 10, 450, 550], d: [0, 75, 0, 0], cover };
   const { cuts } = M.detectCuts(pts, proj, course, cum, roadGrid);
   assert.equal(cuts.length, 1);
   assert.equal(cuts[0].conf, 'probable');
@@ -210,4 +215,133 @@ test('detectCuts emits pathCoords with all intermediate bracketed fixes', () => 
   assert.equal(cuts.length, 1);
   assert.deepEqual(cuts[0].chordCoords, [[pts[0][0], pts[0][1]], [pts[4][0], pts[4][1]]]);
   assert.deepEqual(cuts[0].pathCoords, pts.slice(0, 5).map(p => [p[0], p[1]]));
+});
+
+test('2-fix gap (0 off-course fixes) on a bypass road is capped at uncertain; 3+ fixes reaches probable/confirmed', () => {
+  const { course, cum, cover } = makeUCourse();
+  const segGrid = M.buildSegGrid(course);
+  const roads = [{ pts: [[LAT0, LNG0], [LAT0, LNG0 + 100 / M_PER_LNG], [LAT0, LNG0 + 200 / M_PER_LNG]], t: 'unclassified' }];
+  const roadGrid = M.buildRoadGrid(roads, course, segGrid);
+
+  // 2-fix sparse gap (maxDt = 20 s): never placed rider off course -> capped at uncertain.
+  const twoSparse = M.detectCuts(
+    [pt(0, 0, 0), pt(100, 0, 20), pt(200, 0, 35)],
+    { s: [0, 300, 400], d: [0, 0, 0], cover },
+    course, cum, roadGrid
+  );
+  assert.equal(twoSparse.cuts.length, 1);
+  assert.equal(twoSparse.cuts[0].roadFrac, 100);
+  assert.equal(twoSparse.cuts[0].conf, 'uncertain');
+
+  // 2-fix dense gap (maxDt = 10 s): still 0 off-course fixes -> capped at uncertain, not confirmed.
+  const twoDense = M.detectCuts(
+    [pt(0, 0, 0), pt(100, 0, 10), pt(200, 0, 20)],
+    { s: [0, 300, 400], d: [0, 0, 0], cover },
+    course, cum, roadGrid
+  );
+  assert.equal(twoDense.cuts.length, 1);
+  assert.equal(twoDense.cuts[0].roadFrac, 100);
+  assert.equal(twoDense.cuts[0].conf, 'uncertain');
+
+  // 2-fix gap with no road stays artifact (cap never upgrades artifact).
+  const twoNoRoad = M.detectCuts(
+    [pt(0, 0, 0), pt(100, 0, 20), pt(200, 0, 35)],
+    { s: [0, 300, 400], d: [0, 0, 0], cover },
+    course, cum, null
+  );
+  assert.equal(twoNoRoad.cuts.length, 1);
+  assert.equal(twoNoRoad.cuts[0].conf, 'artifact');
+
+  // 3-fix cut (1 intermediate off-course fix) with maxDt = 12 s -> probable.
+  const threeProbable = M.detectCuts(
+    [pt(0, 0, 0), pt(50, 0, 12), pt(100, 0, 20), pt(200, 0, 35)],
+    { s: [0, 10, 300, 400], d: [0, 50, 0, 0], cover },
+    course, cum, roadGrid
+  );
+  assert.equal(threeProbable.cuts.length, 1);
+  assert.equal(threeProbable.cuts[0].conf, 'probable');
+
+  // 3-fix cut (1 intermediate off-course fix) with maxDt = 10 s -> confirmed.
+  const threeConfirmed = M.detectCuts(
+    [pt(0, 0, 0), pt(50, 0, 10), pt(100, 0, 20), pt(200, 0, 35)],
+    { s: [0, 10, 300, 400], d: [0, 50, 0, 0], cover },
+    course, cum, roadGrid
+  );
+  assert.equal(threeConfirmed.cuts.length, 1);
+  assert.equal(threeConfirmed.cuts[0].conf, 'confirmed');
+});
+
+test('buildRoadGrid(roads, course, segGrid) drops course road so parallel GPS drift is artifact, while legacy buildRoadGrid(roads) stays backward-compatible', () => {
+  // Single winding forest road (~452 m arc over 320 m east-west), plus 40 m tail.
+  const course = [];
+  for (let i = 0; i <= 32; i++) course.push([LAT0 + (i % 2 ? 10 : 0) / M_PER_LAT, LNG0 + (i * 10) / M_PER_LNG]);
+  course.push([LAT0, LNG0 + 360 / M_PER_LNG]);
+  const cum = M.courseCumulative(course);
+  const segGrid = M.buildSegGrid(course);
+  const roads = [{ pts: course, t: 'track' }];
+
+  // Rider suffers 34 m southward GPS drift along the same single road (uncovered > 30 m, but within ROAD_TOL = 45 m of the course road).
+  const pts = [
+    pt(0, 0, 0), pt(40, -34, 10), pt(100, -34, 20), pt(160, -34, 30),
+    pt(220, -34, 40), pt(280, -34, 50), pt(320, 0, 60), pt(360, 0, 70),
+  ];
+  const cover = new Uint8Array(course.length - 1);
+  cover[course.length - 2] = 1;
+  const proj = { s: [0, 10, 10, 10, 10, 10, cum[32], cum[33]], d: [0, 34, 34, 34, 34, 34, 0, 0], cover };
+
+  // Bypass-only roadGrid excludes the course's own road -> roadFrac = 0 -> artifact.
+  const bypassGrid = M.buildRoadGrid(roads, course, segGrid);
+  assert.equal(bypassGrid.segs.length, 0);
+  const filtered = M.detectCuts(pts, proj, course, cum, bypassGrid);
+  assert.equal(filtered.cuts.length, 1);
+  assert.equal(filtered.cuts[0].roadFrac, 0);
+  assert.equal(filtered.cuts[0].conf, 'artifact');
+
+  // Legacy buildRoadGrid(roads) without course/segGrid keeps all segments (backward-compatible).
+  const legacyGrid = M.buildRoadGrid(roads);
+  assert.equal(legacyGrid.segs.length, course.length - 1);
+  const legacy = M.detectCuts(pts, proj, course, cum, legacyGrid);
+  assert.equal(legacy.cuts.length, 1);
+  assert.equal(legacy.cuts[0].roadFrac, 100);
+  assert.equal(legacy.cuts[0].conf, 'confirmed');
+});
+
+test('buildRoadGrid(roads, course, segGrid) keeps separate parallel and diagonal bypass roads 35-40 m off-course', () => {
+  const course = [];
+  for (let i = 0; i <= 32; i++) course.push([LAT0 + (i % 2 ? 10 : 0) / M_PER_LAT, LNG0 + (i * 10) / M_PER_LNG]);
+  course.push([LAT0, LNG0 + 360 / M_PER_LNG]);
+  const cum = M.courseCumulative(course);
+  const segGrid = M.buildSegGrid(course);
+  const cover = new Uint8Array(course.length - 1);
+  cover[course.length - 2] = 1;
+
+  // Separate parallel bypass road 38 m south of the course, plus the course road itself.
+  const parallelRoad = { pts: [[LAT0 - 38 / M_PER_LAT, LNG0], [LAT0 - 38 / M_PER_LAT, LNG0 + 320 / M_PER_LNG]], t: 'unclassified' };
+  const roadGridParallel = M.buildRoadGrid([{ pts: course, t: 'track' }, parallelRoad], course, segGrid);
+  assert.equal(roadGridParallel.segs.length, 1, 'only the separate parallel bypass segment should remain');
+
+  const ptsDense = [
+    pt(0, 0, 0), pt(40, -38, 10), pt(100, -38, 20), pt(160, -38, 30),
+    pt(220, -38, 40), pt(280, -38, 50), pt(320, 0, 60), pt(360, 0, 70),
+  ];
+  const proj = { s: [0, 10, 10, 10, 10, 10, cum[32], cum[33]], d: [0, 38, 38, 38, 38, 38, 0, 0], cover };
+  const denseRes = M.detectCuts(ptsDense, proj, course, cum, roadGridParallel);
+  assert.equal(denseRes.cuts.length, 1);
+  assert.equal(denseRes.cuts[0].roadFrac, 100);
+  assert.equal(denseRes.cuts[0].conf, 'confirmed');
+
+  // Diagonal bypass road whose endpoints sit on the course (0 m) but whose midpoint is 40 m off-course
+  // must NOT be dropped (midpoint check preserves roads that leave and rejoin the course).
+  const diagRoad = { pts: [[LAT0, LNG0], [LAT0 - 40 / M_PER_LAT, LNG0 + 160 / M_PER_LNG], [LAT0, LNG0 + 320 / M_PER_LNG]], t: 'unclassified' };
+  const roadGridDiag = M.buildRoadGrid([{ pts: course, t: 'track' }, diagRoad], course, segGrid);
+  assert.equal(roadGridDiag.segs.length, 2, 'diagonal bypass legs leaving/rejoining course must be kept');
+
+  const ptsSparse = [
+    pt(0, 0, 0), pt(80, -20, 20), pt(160, -40, 40), pt(240, -20, 60), pt(320, 0, 80), pt(360, 0, 95),
+  ];
+  const projSparse = { s: [0, 10, 10, 10, cum[32], cum[33]], d: [0, 20, 40, 20, 0, 0], cover };
+  const sparseRes = M.detectCuts(ptsSparse, projSparse, course, cum, roadGridDiag);
+  assert.equal(sparseRes.cuts.length, 1);
+  assert.equal(sparseRes.cuts[0].roadFrac, 100);
+  assert.equal(sparseRes.cuts[0].conf, 'probable');
 });

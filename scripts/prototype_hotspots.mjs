@@ -59,8 +59,8 @@ const t0 = Date.now();
 for (const name of events) {
   const data = parseBundle(join(root, 'data', 'app', `${name}.js`));
   const roads = parseBundle(join(root, 'data', 'app', `${name}.roads.js`));
-  const roadGrid = M.buildRoadGrid(roads);
   const segGrid = M.buildSegGrid(data.course.points);
+  const roadGrid = M.buildRoadGrid(roads, data.course.points, segGrid);
   const cum = M.courseCumulative(data.course.points);
   const riders = data.riders.filter(r => String(r.bib) !== '0');
   let kept = 0;

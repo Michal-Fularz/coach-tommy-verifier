@@ -34,8 +34,8 @@ const countBy = (list, f) => { const m = {}; for (const x of list) m[f(x)] = (m[
 for (const name of EVENTS) {
   const data = parseBundle(join(root, 'data', 'app', `${name}.js`));
   const roads = parseBundle(join(root, 'data', 'app', `${name}.roads.js`));
-  const roadGrid = M.buildRoadGrid(roads);
   const segGrid = M.buildSegGrid(data.course.points);
+  const roadGrid = M.buildRoadGrid(roads, data.course.points, segGrid);
   const cum = M.courseCumulative(data.course.points);
   const riders = data.riders.filter(r => String(r.bib) !== '0');
   console.log(`\n=== ${name} (${riders.length} riders) ===`);
