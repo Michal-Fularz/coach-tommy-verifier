@@ -5,8 +5,43 @@ enduring goals see [`docs/product-vision.md`](docs/product-vision.md).
 
 ---
 
+## 2027-01-02
+
+- [x] **Multi-fix speed cap removal, post-finish loop-wrap guard & 61-sample CI regression suite**:
+  scoped `CUT_MAX_PATH_SPEED` (`15 m/s`) in [`src/matching.js`](src/matching.js)
+  strictly to 2-fix gaps (`i1 - i0 <= 1`) so real multi-fix fast descents and
+  motorized pickups are preserved without adding new speed constants; added
+  first-principles `postFinishCutoff()` + `bracketFixes(..., end)` to block
+  post-finish car drives home (`korba2024-003` / `#94`) without breaking
+  pre-start standing or mid-race crossings; surfaced a non-blind
+  `avg N km/h — fast / motorized` cue in [`verifier.html`](verifier.html);
+  pinned 14 additional ratings in
+  [`data/rating/ratings-2027-01-02-audit-pinned.json`](data/rating/ratings-2027-01-02-audit-pinned.json)
+  (61 total across 3 pinned files), upgraded
+  [`scripts/check_rating_regression.mjs`](scripts/check_rating_regression.mjs)
+  to hard-fail on control, Clear-cut (`confirmed|probable`), and `verge-drift`
+  regressions with closest `(km, arc)` matching, and rebuilt
+  [`data/rating/queue.json`](data/rating/queue.json)
+  (`detector_hash: 9bd8ae7d7b5b1f27`).
+
 ## 2027-01-01
 
+- [x] **Stackable bypass / beyond-corridor rules & off-course bracket walkback**
+  ([PR #41](https://github.com/Michal-Fularz/coach-tommy-verifier/pull/41)):
+  resolved `korba2025-001` (2.65 km bypass at ratio 1.09), `korba2026-002`
+  (356 m bypass at ratio 1.14), `pyra300-003` (shop detour), and `zs50-002`
+  (nudged-`s` off-course bracket walkback across `31–150 m` fixes) via
+  stackable `isBypass` (`i1 - i0 >= 2 && maxDev > CAND_R`), `beyondCorridor`
+  (`> 2 km` road map), and clean detour UI copy.
+- [x] **Bypass-only `roadGrid`, 2-fix `uncertain` cap & Jan-01 pinned ratings**
+  ([PR #40](https://github.com/Michal-Fularz/coach-tommy-verifier/pull/40)):
+  excluded course-road segments from `buildRoadGrid()`, capped 2-fix gaps at
+  `uncertain`, and pinned 21 ratings in
+  [`data/rating/ratings-2027-01-01-pinned.json`](data/rating/ratings-2027-01-01-pinned.json).
+- [x] **Cosine-latitude projection & bracketed `pathCoords` rendering**
+  ([PR #39](https://github.com/Michal-Fularz/coach-tommy-verifier/pull/39)):
+  scaled longitude by `cos(midLat)` in `projOnSeg()` and rendered full
+  bracketed `pathCoords` polylines.
 - [x] **Refresh 5 s → 30 s / 60 s cadence downsampling calibration**
   ([PR #37](https://github.com/Michal-Fularz/coach-tommy-verifier/pull/37)):
   re-ran [`scripts/calibrate_downsample.mjs`](scripts/calibrate_downsample.mjs)

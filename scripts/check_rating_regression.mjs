@@ -13,10 +13,15 @@
 // renumbered queue. Self-contained pinned records (carrying event, rider_bib,
 // km, arc, and cut snapshot) work across queue rebuilds.
 //
-// Exit code 1 if any CONTROL sample (artefact-profile: saved>arc /
-// chord>=500m / maxDt>120s) is flagged again as probable/confirmed/uncertain
-// — those are the regression controls from docs/review §7b. Corner-like
-// disagreements are reported as tuning signal, not failures (yet).
+// Exit code 1 if any of three hard regression gates fail:
+//   1. Any CONTROL sample (artefact-profile: saved>arc / chord>=500m /
+//      maxDt>120s) is flagged as non-artifact (probable/confirmed/uncertain).
+//   2. Any non-control Clear cut sample is missed or downgraded below
+//      confirmed/probable (i.e. not flagged, artifact, or uncertain).
+//   3. Any verge-drift sample (population === 'verge-drift') is flagged as
+//      non-artifact (probable/confirmed/uncertain).
+// Other corner-like disagreements (Rode course / Ambiguous) are reported as
+// tuning signal, not failures.
 import { readFileSync, existsSync, readdirSync } from 'fs';
 import { createRequire } from 'module';
 import { homedir } from 'os';
@@ -135,22 +140,56 @@ for (const [name, neededBibs] of bibsByEvent) {
 const isControl = s => s.population ? s.population === 'control'
   : s.stratum ? s.stratum === 'control'
   : (s.cut.saved > s.cut.arc || s.cut.chord >= 500 || s.cut.maxDt > 120);
-let controlRegressions = 0, cornerDisagreements = 0;
+let controlRegressions = 0, clearCutRegressions = 0, clearCutTotal = 0, vergeDriftRegressions = 0, cornerDisagreements = 0;
 for (const { exportPath, labeled } of files) {
   console.log(`\n--- ${basename(exportPath)} (${labeled.length} ratings) ---`);
   for (const { r, s } of labeled) {
     const cuts = cutsByRider.get(`${s.event}|${s.rider_bib}`) || [];
-    const hit = cuts.find(c => Math.abs(Math.round(c.km) - s.cut.km) <= 200);
+    const near = cuts.filter(c => Math.abs(Math.round(c.km) - s.cut.km) <= 200);
+    near.sort((a, b) =>
+      (Math.abs(Math.round(a.km) - s.cut.km) + Math.abs(Math.round(a.arc) - s.cut.arc)) -
+      (Math.abs(Math.round(b.km) - s.cut.km) + Math.abs(Math.round(b.arc) - s.cut.arc))
+    );
+    const hit = near[0] || null;
     const verdict = hit ? hit.conf : 'not flagged';
     const control = isControl(s);
-    const flagged = hit && hit.conf !== 'artifact';
+    const vergeDrift = s.population === 'verge-drift';
+    const flagged = !!(hit && hit.conf !== 'artifact');
+    const popTag = s.population || (control ? 'control' : 'corner');
     let note = '';
-    if (control && flagged) { controlRegressions++; note = '  <-- CONTROL REGRESSION'; }
-    else if (!control && r.label === 'Clear cut' && !hit) { cornerDisagreements++; note = '  <-- corner-like clear cut no longer flagged'; }
-    else if (!control && r.label === 'Rode course' && flagged) { cornerDisagreements++; note = '  <-- corner-like rode-course now flagged'; }
-    console.log(`${s.sample_id} [${control ? 'control' : 'corner'}] label="${r.label}" detector=${verdict} (snapshot conf=${s.cut.conf})${note}`);
+    if (control && flagged) {
+      controlRegressions++;
+      note = '  <-- CONTROL REGRESSION';
+    } else if (vergeDrift && flagged) {
+      vergeDriftRegressions++;
+      note = '  <-- VERGE-DRIFT REGRESSION';
+    } else if (!control && r.label === 'Clear cut') {
+      clearCutTotal++;
+      if (!(hit && (hit.conf === 'confirmed' || hit.conf === 'probable'))) {
+        clearCutRegressions++;
+        note = '  <-- CLEAR CUT REGRESSION';
+      }
+    } else if (!control && !vergeDrift && r.label === 'Rode course' && flagged) {
+      cornerDisagreements++;
+      note = '  <-- corner-like rode-course now flagged';
+    }
+    console.log(`${s.sample_id} [${popTag}] label="${r.label}" detector=${verdict} (snapshot conf=${s.cut.conf})${note}`);
   }
 }
-console.log(`\ntotal: ${allLabeled.length} ratings across ${files.length} file(s), control regressions: ${controlRegressions}, corner-like disagreements: ${cornerDisagreements}`);
-if (controlRegressions) { console.error('FAIL: control samples flagged again'); process.exit(1); }
-console.log('PASS: no control regressions');
+const clearCutHit = clearCutTotal - clearCutRegressions;
+console.log(
+  `\ntotal: ${allLabeled.length} ratings across ${files.length} file(s), ` +
+  `control regressions: ${controlRegressions}, ` +
+  `clear-cut misses: ${clearCutRegressions} (${clearCutHit}/${clearCutTotal} confirmed/probable), ` +
+  `verge-drift regressions: ${vergeDriftRegressions}, ` +
+  `corner-like disagreements: ${cornerDisagreements}`
+);
+if (controlRegressions || clearCutRegressions || vergeDriftRegressions) {
+  const reasons = [];
+  if (controlRegressions) reasons.push(`${controlRegressions} control regression(s)`);
+  if (clearCutRegressions) reasons.push(`${clearCutRegressions} clear-cut miss(es)`);
+  if (vergeDriftRegressions) reasons.push(`${vergeDriftRegressions} verge-drift regression(s)`);
+  console.error(`FAIL: ${reasons.join(', ')}`);
+  process.exit(1);
+}
+console.log('PASS: 0 control regressions, all Clear cuts confirmed/probable, 0 verge-drift regressions');

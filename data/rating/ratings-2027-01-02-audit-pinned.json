@@ -1,0 +1,427 @@
+{
+ "schema_version": 2,
+ "exported_at": "2027-01-01T18:05:27.689Z",
+ "pinned_at": "2027-01-02T00:00:00.000Z",
+ "rater": "owner",
+ "detector_hash": "9bd8ae7d7b5b1f27",
+ "source_commit": "7a8f9ba",
+ "source_queue_generated_at": "2027-01-01T13:13:59.049Z",
+ "note": "14 self-contained pinned owner ratings: 8 unique non-duplicate round-1 WIP ratings from reports/rating-export-2027-01-01-wip.json (cut snapshots from 7a8f9ba:data/rating/queue.json, detector_hash 92382a6186cc2cd2) plus 6 visual-audit near-miss samples (2 fast multi-fix Clear cuts, 1 ambiguous loop, and 3 verge-drift Rode course controls).",
+ "ratings": [
+  {
+   "sample_id": "wip-korba2025-001",
+   "is_rerate": false,
+   "event": "poznanska_korba_2025",
+   "rider_bib": "27",
+   "km": 45088,
+   "arc": 287,
+   "stratum": "uncertain",
+   "population": "corner",
+   "label": "Rode course",
+   "confidence": "high",
+   "tags": [
+    "sparse gap"
+   ],
+   "note": "",
+   "revealed": true,
+   "rated_at": "2027-01-01T17:56:40.710Z",
+   "cut": {
+    "km": 45088,
+    "arc": 287,
+    "saved": 196,
+    "depth": 124,
+    "roadFrac": 60,
+    "maxDt": 30,
+    "conf": "uncertain",
+    "path": 123,
+    "dur": 30,
+    "chord": 123
+   }
+  },
+  {
+   "sample_id": "wip-korba2026-001",
+   "is_rerate": false,
+   "event": "poznanska_korba_2026",
+   "rider_bib": "286",
+   "km": 38262,
+   "arc": 372,
+   "stratum": "uncertain",
+   "population": "corner",
+   "label": "Rode course",
+   "confidence": "high",
+   "tags": [
+    "other"
+   ],
+   "note": "Algorithm is wrong here, it is close to path, but it shows a connection between points while seems like not using a point in the middle. To investigate.",
+   "revealed": false,
+   "rated_at": "2027-01-01T17:58:43.959Z",
+   "cut": {
+    "km": 38262,
+    "arc": 372,
+    "saved": 86,
+    "depth": 89,
+    "roadFrac": 60,
+    "maxDt": 30,
+    "conf": "uncertain",
+    "path": 347,
+    "dur": 60,
+    "chord": 327
+   }
+  },
+  {
+   "sample_id": "wip-korba2024-001",
+   "is_rerate": false,
+   "event": "poznanska_korba_2024",
+   "rider_bib": "255",
+   "km": 3528,
+   "arc": 509,
+   "stratum": "probable",
+   "population": "corner",
+   "label": "Ambiguous — request 1 s",
+   "confidence": "medium",
+   "tags": [],
+   "note": "This could be a cut or not.",
+   "revealed": false,
+   "rated_at": "2027-01-01T17:59:29.926Z",
+   "cut": {
+    "km": 3528,
+    "arc": 509,
+    "saved": 321,
+    "depth": 247,
+    "roadFrac": 100,
+    "maxDt": 92,
+    "conf": "probable",
+    "path": 232,
+    "dur": 92,
+    "chord": 232
+   }
+  },
+  {
+   "sample_id": "wip-korba2023-001",
+   "is_rerate": false,
+   "event": "poznanska_korba_2023",
+   "rider_bib": "65",
+   "km": 120611,
+   "arc": 569,
+   "stratum": "control",
+   "population": "control",
+   "label": "Rode course",
+   "confidence": "high",
+   "tags": [
+    "sparse gap"
+   ],
+   "note": "",
+   "revealed": false,
+   "rated_at": "2027-01-01T17:59:41.225Z",
+   "cut": {
+    "km": 120611,
+    "arc": 569,
+    "saved": 359,
+    "depth": 176,
+    "roadFrac": 56,
+    "maxDt": 146,
+    "conf": "artifact",
+    "path": 436,
+    "dur": 146,
+    "chord": 436
+   }
+  },
+  {
+   "sample_id": "wip-korba2026-002",
+   "is_rerate": false,
+   "event": "poznanska_korba_2026",
+   "rider_bib": "38",
+   "km": 156475,
+   "arc": 322,
+   "stratum": "uncertain",
+   "population": "corner",
+   "label": "Rode course",
+   "confidence": "high",
+   "tags": [
+    "sparse gap"
+   ],
+   "note": "",
+   "revealed": false,
+   "rated_at": "2027-01-01T17:59:58.959Z",
+   "cut": {
+    "km": 156475,
+    "arc": 322,
+    "saved": 113,
+    "depth": 100,
+    "roadFrac": 60,
+    "maxDt": 30,
+    "conf": "uncertain",
+    "path": 366,
+    "dur": 60,
+    "chord": 334
+   }
+  },
+  {
+   "sample_id": "wip-korba2025-003",
+   "is_rerate": false,
+   "event": "poznanska_korba_2025",
+   "rider_bib": "112",
+   "km": 85139,
+   "arc": 218,
+   "stratum": "hotspot",
+   "population": "corner",
+   "label": "Rode course",
+   "confidence": "high",
+   "tags": [
+    "sparse gap"
+   ],
+   "note": "",
+   "revealed": false,
+   "rated_at": "2027-01-01T18:01:15.241Z",
+   "cut": {
+    "km": 85139,
+    "arc": 218,
+    "saved": 97,
+    "depth": 104,
+    "roadFrac": 79,
+    "maxDt": 30,
+    "conf": "uncertain",
+    "path": 322,
+    "dur": 60,
+    "chord": 322
+   }
+  },
+  {
+   "sample_id": "wip-zs100-001",
+   "is_rerate": false,
+   "event": "zimowy_szwung_2026_100",
+   "rider_bib": "117",
+   "km": 52360,
+   "arc": 178,
+   "stratum": "artifact",
+   "population": "corner",
+   "label": "Rode course",
+   "confidence": "high",
+   "tags": [
+    "sparse gap"
+   ],
+   "note": "",
+   "revealed": false,
+   "rated_at": "2027-01-01T18:01:22.808Z",
+   "cut": {
+    "km": 52360,
+    "arc": 178,
+    "saved": 43,
+    "depth": 52,
+    "roadFrac": 38,
+    "maxDt": 30,
+    "conf": "artifact",
+    "path": 188,
+    "dur": 30,
+    "chord": 188
+   }
+  },
+  {
+   "sample_id": "wip-korba2026-003",
+   "is_rerate": true,
+   "event": "poznanska_korba_2026",
+   "rider_bib": "289",
+   "km": 176580,
+   "arc": 307,
+   "stratum": "artifact",
+   "population": "corner",
+   "label": "Rode course",
+   "confidence": "high",
+   "tags": [
+    "other"
+   ],
+   "note": "GPS drift, to be investigate why this was marked as an issue - we have 5s data that in the forest (base on the overlay we see it is a forest) gets a drift for some time and just the corner was marked, but there are no roads to be ridden. To by analyzed.",
+   "revealed": false,
+   "rated_at": "2027-01-01T18:05:21.422Z",
+   "cut": {
+    "km": 176580,
+    "arc": 307,
+    "saved": 233,
+    "depth": 145,
+    "roadFrac": 17,
+    "maxDt": 6,
+    "conf": "artifact",
+    "path": 218,
+    "dur": 50,
+    "chord": 216
+   }
+  },
+  {
+   "sample_id": "audit-korba2026-145",
+   "is_rerate": false,
+   "event": "poznanska_korba_2026",
+   "rider_bib": "145",
+   "km": 159698,
+   "arc": 2449,
+   "stratum": "audit",
+   "population": "corner",
+   "label": "Clear cut",
+   "confidence": "high",
+   "tags": [
+    "follows road"
+   ],
+   "note": "Rogalin Mostowa 55.3 km/h bypass.",
+   "revealed": false,
+   "rated_at": "2027-01-02T00:00:00.000Z",
+   "cut": {
+    "km": 159698,
+    "arc": 2449,
+    "saved": 777,
+    "depth": 324,
+    "roadFrac": 100,
+    "maxDt": 30,
+    "conf": "probable",
+    "path": 1842,
+    "dur": 120,
+    "chord": 1819
+   }
+  },
+  {
+   "sample_id": "audit-korba2023-100",
+   "is_rerate": false,
+   "event": "poznanska_korba_2023",
+   "rider_bib": "100",
+   "km": 153393,
+   "arc": 4215,
+   "stratum": "audit",
+   "population": "corner",
+   "label": "Clear cut",
+   "confidence": "high",
+   "tags": [
+    "follows road"
+   ],
+   "note": "Wróblewo 62.7 km/h bypass.",
+   "revealed": false,
+   "rated_at": "2027-01-02T00:00:00.000Z",
+   "cut": {
+    "km": 153393,
+    "arc": 4215,
+    "saved": 127,
+    "depth": 953,
+    "roadFrac": 96,
+    "maxDt": 30,
+    "conf": "probable",
+    "path": 4179,
+    "dur": 240,
+    "chord": 3724
+   }
+  },
+  {
+   "sample_id": "audit-korba2023-181",
+   "is_rerate": false,
+   "event": "poznanska_korba_2023",
+   "rider_bib": "181",
+   "km": 100065,
+   "arc": 625,
+   "stratum": "audit",
+   "population": "corner",
+   "label": "Ambiguous — request 1 s",
+   "confidence": "high",
+   "tags": [
+    "sparse gap"
+   ],
+   "note": "Promnice in-town zig-zag loop, requires 1 s validation.",
+   "revealed": false,
+   "rated_at": "2027-01-02T00:00:00.000Z",
+   "cut": {
+    "km": 100065,
+    "arc": 625,
+    "saved": 323,
+    "depth": 190,
+    "roadFrac": 84,
+    "maxDt": 73,
+    "conf": "probable",
+    "path": 1099,
+    "dur": 183,
+    "chord": 1071
+   }
+  },
+  {
+   "sample_id": "audit-korba2024-316",
+   "is_rerate": false,
+   "event": "poznanska_korba_2024",
+   "rider_bib": "316",
+   "km": 169876,
+   "arc": 5098,
+   "stratum": "audit",
+   "population": "verge-drift",
+   "label": "Rode course",
+   "confidence": "high",
+   "tags": [
+    "other"
+   ],
+   "note": "Radzewo–Bnin maxDev 119 m GPS drift on verge.",
+   "revealed": false,
+   "rated_at": "2027-01-02T00:00:00.000Z",
+   "cut": {
+    "km": 169876,
+    "arc": 5098,
+    "saved": 215,
+    "maxDev": 119,
+    "maxDt": 65,
+    "conf": "not flagged",
+    "path": 6612,
+    "dur": 801,
+    "chord": 6071
+   }
+  },
+  {
+   "sample_id": "audit-pyra150-133",
+   "is_rerate": false,
+   "event": "pyra_trail_2026_150km",
+   "rider_bib": "133",
+   "km": 115446,
+   "arc": 4778,
+   "stratum": "audit",
+   "population": "verge-drift",
+   "label": "Rode course",
+   "confidence": "high",
+   "tags": [
+    "other"
+   ],
+   "note": "maxDev 97 m forest GPS drift on verge.",
+   "revealed": false,
+   "rated_at": "2027-01-02T00:00:00.000Z",
+   "cut": {
+    "km": 115446,
+    "arc": 4778,
+    "saved": -2,
+    "maxDev": 97,
+    "maxDt": 31,
+    "conf": "not flagged",
+    "path": 4962,
+    "dur": 960,
+    "chord": 4939
+   }
+  },
+  {
+   "sample_id": "audit-zs50-56",
+   "is_rerate": false,
+   "event": "zimowy_szwung_2026_50",
+   "rider_bib": "56",
+   "km": 48327,
+   "arc": 3491,
+   "stratum": "audit",
+   "population": "verge-drift",
+   "label": "Rode course",
+   "confidence": "high",
+   "tags": [
+    "other"
+   ],
+   "note": "maxDev 80 m 5 s forest GPS drift on verge.",
+   "revealed": false,
+   "rated_at": "2027-01-02T00:00:00.000Z",
+   "cut": {
+    "km": 48327,
+    "arc": 3491,
+    "saved": -29,
+    "maxDev": 80,
+    "maxDt": 6,
+    "conf": "not flagged",
+    "path": 3601,
+    "dur": 564,
+    "chord": 3523
+   }
+  }
+ ]
+}

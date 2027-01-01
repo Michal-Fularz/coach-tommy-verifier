@@ -494,6 +494,11 @@ function fmtRoad(c, verbose) {
   if (c.beyondCorridor) return "outside 2 km road map";
   return verbose ? `on road: ${c.roadFrac}%` : `road ${c.roadFrac}%`;
 }
+function fmtFastSpeed(c) {
+  if (!c || c.conf === "artifact" || !(c.dur > 0) || !(c.path > 0)) return "";
+  const kmh = Math.round((c.path / c.dur) * 3.6);
+  return kmh > Math.round(CUT_MAX_PATH_SPEED * 3.6) ? ` · avg ${kmh} km/h — fast / motorized` : "";
+}
 function isLongerBypass(c) {
   return !!(c && c.kind === "bypass" && c.saved <= 0);
 }
@@ -535,7 +540,7 @@ function drawCuts(cuts) {
             : `<b>Skipped section</b><br>${fmtFacts(c)}<br>Rate this situation in the panel.`)
       : `<b>${target ? "Target section" : dimmed ? "Other section" : isLongerBypass(c) ? "Detour / bypass" : "Skipped section"}</b> <span style="color:${CONF_COLOR[c.conf]}">${c.conf}</span><br>at km ${(c.km / 1000).toFixed(1)} of course<br>` +
         `course arc: ${Math.round(c.arc)} m<br>rider traveled: ${Math.round(c.path)} m<br>` +
-        `time: ${fmtDur(c.dur)} · ${fmtSaved(c.saved)} · depth ${Math.round(c.depth)} m<br>` +
+        `time: ${fmtDur(c.dur)} · ${fmtSaved(c.saved)} · depth ${Math.round(c.depth)} m${fmtFastSpeed(c)}<br>` +
         `${fmtRoad(c, true)} · fix gap up to ${Math.round(c.maxDt)} s${c.maxDt > CUT_MAX_DT ? " (signal gap → artifact)" : ""}`;
     arc.bindPopup(popupHtml, { maxWidth: Math.min(320, Math.max(220, window.innerWidth * 0.85)) });
     cutLayers.set(c, arc);
@@ -720,7 +725,7 @@ function showStats(rider, pts, a, cov, cuts, source, tol) {
   };
   const confirmed = cuts.filter(c => c.conf === "confirmed");
   const possible = cuts.filter(c => c.conf !== "confirmed");
-  const cutSub = c => `${Math.round(c.arc)} m skipped · ${fmtSaved(c.saved)} · depth ${Math.round(c.depth)} m · ${fmtRoad(c, false)} · gap ${Math.round(c.maxDt)} s · ${fmtDur(c.dur)}`;
+  const cutSub = c => `${Math.round(c.arc)} m skipped · ${fmtSaved(c.saved)} · depth ${Math.round(c.depth)} m · ${fmtRoad(c, false)} · gap ${Math.round(c.maxDt)} s · ${fmtDur(c.dur)}${fmtFastSpeed(c)}`;
   if (confirmed.length) {
     const h = document.createElement("h2"); h.textContent = "Confirmed cuts — tap to view"; evBox.appendChild(h);
     for (const c of confirmed) {
