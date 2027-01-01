@@ -221,13 +221,13 @@
     const a = course[k], b = course[k + 1];
     const cs = cum[k], L = cum[k + 1] - cum[k];
     if (L === 0) return null;
-    const ax = rad(a[1]), ay = rad(a[0]), bx = rad(b[1]), by = rad(b[0]);
-    const px = rad(p[1]), py = rad(p[0]);
-    const dx = bx - ax, dy = by - ay;
-    const t = dx || dy ? ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy) : 0;
+    const cosL = Math.cos(rad((a[0] + b[0]) / 2));
+    const dx = (b[1] - a[1]) * cosL, dy = b[0] - a[0];
+    const px = (p[1] - a[1]) * cosL, py = p[0] - a[0];
+    const L2 = dx * dx + dy * dy;
+    const t = L2 ? (px * dx + py * dy) / L2 : 0;
     if (t < 0 || t > 1) return null;
-    const qy = ay + t * (by - ay), qx = ax + t * (bx - ax);
-    return { dist: hav(p[0], p[1], qy * 180 / Math.PI, qx * 180 / Math.PI), s: cs + t * L, k };
+    return { dist: hav(p[0], p[1], a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])), s: cs + t * L, k };
   }
 
   function segAt(s, cum) {
@@ -427,6 +427,7 @@
               dur: durGap, t0: pts[i0][3],
               latlngs: course.slice(j, j2 + 1).map(p => [p[0], p[1]]),
               chordCoords: [[pts[i0][0], pts[i0][1]], [pts[i1][0], pts[i1][1]]],
+              pathCoords: pts.slice(i0, i1 + 1).map(p => [p[0], p[1]]),
             });
           }
         }

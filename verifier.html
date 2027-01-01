@@ -527,7 +527,7 @@ function drawCuts(cuts) {
         `on road: ${c.roadFrac}% · fix gap up to ${Math.round(c.maxDt)} s${c.maxDt > CUT_MAX_DT ? " (signal gap → artifact)" : ""}`;
     arc.bindPopup(popupHtml, { maxWidth: Math.min(320, Math.max(220, window.innerWidth * 0.85)) });
     cutLayers.set(c, arc);
-    L.polyline(c.chordCoords, {
+    L.polyline(c.pathCoords && c.pathCoords.length ? c.pathCoords : c.chordCoords, {
       color: dimmed ? "#8a8378" : "#b71c1c",
       weight: dimmed ? 1.5 : 2.5,
       dashArray: "6 6",
@@ -1268,8 +1268,11 @@ function drawRatingFallback(sample) {
   fallback.bindPopup(blind
     ? `<b>Target section to rate</b><br>${fmtFacts(sample.cut)}<br>Rate this situation in the panel.`
     : `<b>Target section</b> (no longer flagged by current detector)<br>${fmtFacts(sample.cut)}`);
-  if (sample.cut.chordCoords && sample.cut.chordCoords.length)
-    L.polyline(sample.cut.chordCoords, { color: "#b71c1c", weight: 2.5, dashArray: "6 6", opacity: .85 }).addTo(cutsLayer);
+  const riddenCoords = (sample.cut.pathCoords && sample.cut.pathCoords.length)
+    ? sample.cut.pathCoords
+    : sample.cut.chordCoords;
+  if (riddenCoords && riddenCoords.length)
+    L.polyline(riddenCoords, { color: "#b71c1c", weight: 2.5, dashArray: "6 6", opacity: .85 }).addTo(cutsLayer);
   return fallback;
 }
 function findCutFor(sample) {

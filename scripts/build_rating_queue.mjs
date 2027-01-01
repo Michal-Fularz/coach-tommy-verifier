@@ -85,6 +85,7 @@ for (const name of EVENTS) {
         chord: Math.round(c.chord),
         latlngs: c.latlngs.map(p => [p[0], p[1]]),
         chordCoords: c.chordCoords.map(p => [p[0], p[1]]),
+        pathCoords: c.pathCoords.map(p => [p[0], p[1]]),
       });
     }
   }
@@ -256,7 +257,7 @@ function emit(c, isRerate) {
       km: c.km, arc: c.arc, saved: c.saved, depth: c.depth,
       roadFrac: c.roadFrac, maxDt: c.maxDt, conf: c.conf,
       path: c.path, dur: c.dur, chord: c.chord,
-      latlngs: c.latlngs, chordCoords: c.chordCoords,
+      latlngs: c.latlngs, chordCoords: c.chordCoords, pathCoords: c.pathCoords,
     },
   });
 }
@@ -265,7 +266,7 @@ for (const { c, is_rerate } of queueOrder) emit(c, is_rerate);
 const errors = [];
 const seen = new Set();
 for (const s of samples) {
-  if (!s.cut.latlngs?.length || !s.cut.chordCoords?.length) errors.push(`${s.sample_id}: empty geometry`);
+  if (!s.cut.latlngs?.length || !s.cut.chordCoords?.length || (s.cut.pathCoords?.length || 0) < 2) errors.push(`${s.sample_id}: empty geometry`);
   const k = `${s.event}|${s.rider_bib}|${s.cut.km}`;
   if (!s.is_rerate) {
     if (seen.has(k)) errors.push(`${s.sample_id}: duplicate ${k}`);

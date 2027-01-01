@@ -114,7 +114,8 @@
     "conf": "artifact",
     "chord": 22
    },
-   "population": "control"
+   "population": "corner",
+   "audit_note": "67d0450 saved=180739 was polluted by pre-start i=0..9 loop-wrap before the projOnSeg cos(midLat) fix; true situation at km 104.6 is a 237 m 60 s sparse bend gap (path 366 m, saved 77 m, conf uncertain)."
   },
   {
    "sample_id": "pyra150-001",

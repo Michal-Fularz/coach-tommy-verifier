@@ -240,3 +240,26 @@ test('check_rating_regression.mjs refuses unpinned export without matching detec
     try { unlinkSync(tmpPath); } catch {}
   }
 });
+
+test('drawCuts and drawRatingFallback render pathCoords with intermediate fixes and fall back to chordCoords', () => {
+  const { sb, polylines, setState } = makeRatingSandbox();
+  const pathCoords = [[52.6, 16.1], [52.6006, 16.1003], [52.601, 16.101]];
+  const sampleWithPath = { ...SAMPLE, cut: { ...SAMPLE.cut, pathCoords } };
+  setState({ samples: [sampleWithPath], idx: 0, revealed: false, loading: false, targetCut: sampleWithPath.cut, liveCut: sampleWithPath.cut, detectorHash: 'h1' });
+
+  vm.runInContext('drawCuts([ratingState.samples[0].cut]);', sb);
+  assert.equal(polylines.length, 2);
+  assert.deepEqual(polylines[1].coords, pathCoords, 'drawCuts must render pathCoords through intermediate fixes');
+
+  polylines.length = 0;
+  vm.runInContext('drawRatingFallback(ratingState.samples[0]);', sb);
+  assert.equal(polylines.length, 2);
+  assert.deepEqual(polylines[1].coords, pathCoords, 'drawRatingFallback must render pathCoords when present');
+
+  // Legacy sample without pathCoords falls back cleanly to chordCoords.
+  polylines.length = 0;
+  setState({ samples: [SAMPLE], idx: 0, revealed: false, loading: false, targetCut: SAMPLE.cut, liveCut: null, detectorHash: 'h1' });
+  vm.runInContext('drawRatingFallback(ratingState.samples[0]);', sb);
+  assert.equal(polylines.length, 2);
+  assert.deepEqual(polylines[1].coords, SAMPLE.cut.chordCoords, 'legacy sample without pathCoords must fall back to chordCoords');
+});

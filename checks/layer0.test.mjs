@@ -184,3 +184,30 @@ test('off-course shop detour (path > arc) with frozen s is not falsely flagged a
   const { cuts } = M.detectCuts(pts, proj, course, cum, roadGrid);
   assert.equal(cuts.length, 0);
 });
+
+test('projOnSeg scales longitude by cos(lat) and preserves strict [0, 1] bounds', () => {
+  // 45° NE diagonal segment of ~141.4 m at 52°N: (0,0) -> (100,100) m.
+  const course = [pt(0, 0), pt(100, 100)].map(([a, b]) => [a, b]);
+  const cum = M.courseCumulative(course);
+  // Point (30, 70) m is strictly perpendicular to midpoint (50, 50) at 20*sqrt(2) ≈ 28.28 m.
+  // Without cos(lat) scaling, unscaled degrees skew t away from 0.5 and inflate dist > 30 m.
+  const pMid = pt(30, 70, 0);
+  const r = M.projOnSeg(pMid, 0, course, cum);
+  assert.ok(r, 'perpendicular projection onto midpoint should succeed');
+  const exactD = M.distPtSeg(pMid[0], pMid[1], course[0], course[1]);
+  assert.ok(Math.abs(r.dist - exactD) < 0.05, `expected dist ≈ ${exactD.toFixed(2)} m, got ${r.dist.toFixed(2)} m`);
+  assert.ok(r.dist < M.COVER_TOL, `expected dist < ${M.COVER_TOL} m, got ${r.dist.toFixed(2)} m`);
+  assert.ok(Math.abs(r.s - cum[1] / 2) < 0.5, `expected s ≈ ${(cum[1] / 2).toFixed(1)} m, got ${r.s.toFixed(1)} m`);
+  // Point past segment endpoint must still return null so endpoint proximity cannot mark a whole segment covered.
+  assert.equal(M.projOnSeg(pt(120, 120, 0), 0, course, cum), null);
+});
+
+test('detectCuts emits pathCoords with all intermediate bracketed fixes', () => {
+  const { course, cum, roadGrid, cover } = makeUCourse();
+  const pts = [pt(0, 0, 0), pt(25, 10, 5), pt(50, 15, 10), pt(75, 10, 15), pt(100, 0, 20), pt(200, 0, 35)];
+  const proj = { s: [0, 10, 10, 10, 300, 400], d: pts.map(() => 0), cover };
+  const { cuts } = M.detectCuts(pts, proj, course, cum, roadGrid);
+  assert.equal(cuts.length, 1);
+  assert.deepEqual(cuts[0].chordCoords, [[pts[0][0], pts[0][1]], [pts[4][0], pts[4][1]]]);
+  assert.deepEqual(cuts[0].pathCoords, pts.slice(0, 5).map(p => [p[0], p[1]]));
+});
