@@ -11,10 +11,10 @@ tiles repo to sync anymore.
 
 ## 0. Prerequisites
 
-- The race's live tracking URL (e.g. `https://beta.sledzgps.pl/events/<name>`)
-  and access to its participant tracks. `export_tracks.py` pulls from the
-  tracking API at `https://api.sledzkropki.pl` — the beta URL is only the
-  human-facing event page.
+- The race's live tracking URL (e.g. `https://sledzkropki.pl/events/view/<alias>`
+  or `https://beta.sledzgps.pl/events/<alias>`) and access to its participant
+  tracks. `export_sledzkropki.py` pulls from `https://api.sledzkropki.pl` (and
+  reads `var sportEvent` from the event page for `event_id` and course route).
 - **Read `docs/tracking-apis.md` first** — reference for the known providers
   and payload layouts (sledzkropki v2 vs v1 legacy, trackcourse.com KMZ),
   including the v1 field trap (`lt`=longitude, `lg`=latitude, unix seconds)
@@ -30,11 +30,18 @@ tiles repo to sync anymore.
 
 ## 1. Event data
 
-1. Create `data/events/<event>/`. Get participant tracks via the event's
-   `export_tracks.py` (each event dir keeps its own copy, adapted to the
-   platform's URL), or copy files in manually.
-   - `export_tracks.py` writes raw snapshots to `data/events/<event>/_raw_json/`
-     — that dir is NOT gitignored, so exclude it when committing.
+1. Run the parameterized sledzkropki exporter (preferred for sledzkropki.pl
+   events; creates `data/events/<event>/`, downloads `course_route.gpx` when
+   available and `<bib>_<Name>.gpx` per rider, auto-detecting v2 vs v1 legacy):
+   ```
+   python3 export_sledzkropki.py --alias <alias> --out data/events/<event>
+   ```
+   (Optional flags: `--event-id`, `--mode auto|v1|v2`, `--sleep`,
+   `--overwrite`. For non-sledzkropki providers like trackcourse.com, copy files
+   in manually or adapt a legacy `data/events/<event>/export_tracks.py`.)
+   - `export_sledzkropki.py` writes raw snapshots to
+     `data/events/<event>/_raw_json/` — that dir is NOT gitignored, so exclude
+     it when committing.
 2. Start a feature branch off latest `main` — all of the following lands via
    one PR (reviewed, then merged with `gh pr merge <N> --merge --delete-branch`).
 3. `python3 build_data.py data/events/<event>`
@@ -91,7 +98,7 @@ node checks/reconstruct.test.mjs                # matching; 3 expected skips
 ## 5. Ship
 
 1. Commit on the feature branch: `data/events/<event>/` (course + rider
-   tracks and `export_tracks.py`, but **exclude `_raw_json/`**),
+   tracks, **excluding `_raw_json/`**),
    `data/app/events.js`, `data/app/<event>.js`, `data/app/<event>.roads.js`,
    and `checks/load.test.mjs`.
 2. `gh pr create`, then delegate review via the `mf-delegate-pr-review` skill
