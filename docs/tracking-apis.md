@@ -1,9 +1,11 @@
 # Tracking platform APIs
 
-Reference for the GPS-tracking providers the verifier's per-event
-`export_tracks.py` scripts pull from. Each event dir under `data/events/`
-keeps its own copy of the script, adapted to that event's provider, layout,
-and quirks — this document is the cross-event reference.
+Reference for the GPS-tracking providers the verifier pulls from. New
+`sledzkropki.pl` events use the parameterized root downloader
+[`export_sledzkropki.py`](../export_sledzkropki.py) (auto-detecting v1/v2
+layouts); older event dirs under `data/events/` retain their historical
+per-event `export_tracks.py` copies. This document is the cross-event API
+reference.
 
 **Participant availability is independent of the layout.** An old event on a
 modern layout can still expose a full participant archive, and a newer event
