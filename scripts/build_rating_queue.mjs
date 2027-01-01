@@ -14,8 +14,10 @@
 //                  detector must NOT flag as cuts. Kept deliberately as
 //                  regression controls — scripts/check_rating_regression.mjs
 //                  verifies the detector still rejects them.
-// Within corner-like: probable 35 / uncertain 35 / artifact-boundary 20 /
-// hotspot 15 / fill 5. Controls: 40 (10 per artefact subclass).
+// Within corner-like: unbiased random 25 (picked FIRST from the full
+// roadFrac >= 40 corner-like pool for an honest precision/FP-rate estimate) /
+// probable 30 / uncertain 30 / artifact-boundary 20 / hotspot 15 / fill 5.
+// Controls: 25 (split across active artefact subclasses). Total: 150 unique.
 // Caps: max 2 samples per rider, max 30 per event. Deterministic: fixed
 // sort keys + seeded mulberry32 (same PRNG as checks/reconstruct.test.mjs).
 // Paired 1 s subset: SKIPPED — no 1 s uploads exist in the repo.
@@ -45,7 +47,7 @@ const TAGS = {
   pyra_trail_2026_150km: 'pyra150', pyra_trail_2026_300km: 'pyra300',
   brevet_niepodleglosci_2026_108: 'brevet108',
 };
-const TARGETS = { probable: 35, uncertain: 35, artifact: 20, hotspot: 15, fill: 5, control: 40 };
+const TARGETS = { random: 25, probable: 30, uncertain: 30, artifact: 20, hotspot: 15, fill: 5, control: 25 };
 const TARGET_TOTAL = 150, MAX_PER_RIDER = 2, MAX_PER_EVENT = 30, RERATE_FRAC = 0.15;
 
 function mulberry32(seed) {
@@ -145,6 +147,20 @@ const isControl = c => !isCornerLike(c);
 const controlSub = c => c.saved > c.arc ? 'saved>arc'
   : c.chord >= 500 ? 'long-chord' : 'long-gap';
 
+// 0) unbiased random: draw uniformly at random from the full flagged
+//    corner-like pool (roadFrac >= 40) BEFORE deepest-first strata consume
+//    the tails, giving an honest real-world precision/FP-rate estimate.
+const randomPool = pool.filter(c => c.roadFrac >= 40 && isCornerLike(c)).sort(tie);
+for (let i = randomPool.length - 1; i > 0; i--) {
+  const j = Math.floor(rnd() * (i + 1));
+  [randomPool[i], randomPool[j]] = [randomPool[j], randomPool[i]];
+}
+let randomGot = 0;
+for (const c of randomPool) {
+  if (randomGot >= TARGETS.random) break;
+  if (tryPick(c, 'random')) randomGot++;
+}
+
 // 1) probable: roadFrac >= 80, corner-like — spread across bands
 const probablePool = pool.filter(c => c.roadFrac >= 80 && isCornerLike(c));
 spreadPick(probablePool, TARGETS.probable, 'probable', (a, b) =>
@@ -184,12 +200,17 @@ for (const c of fillPool) {
   if (fillGot >= TARGETS.fill) break;
   if (tryPick(c, 'fill')) fillGot++;
 }
-// 6) controls: artefact-profile cuts, ~equal per subclass (saved>arc /
-//    long-chord / long-gap) — regression controls, must stay rejected.
+// 6) controls: artefact-profile cuts, ~equal across active subclasses
+//    (saved>arc / long-chord / long-gap) — regression controls.
 const controlPool = pool.filter(isControl);
-const perSub = Math.ceil(TARGETS.control / 3);
-for (const sub of ['saved>arc', 'long-chord', 'long-gap']) {
-  spreadPick(controlPool.filter(c => controlSub(c) === sub), perSub, 'control', bySavedDesc);
+const activeSubs = ['saved>arc', 'long-chord', 'long-gap']
+  .filter(sub => controlPool.some(c => controlSub(c) === sub));
+let controlGot = 0;
+for (let i = 0; i < activeSubs.length; i++) {
+  const sub = activeSubs[i];
+  const remaining = TARGETS.control - controlGot;
+  const share = Math.ceil(remaining / (activeSubs.length - i));
+  controlGot += spreadPick(controlPool.filter(c => controlSub(c) === sub), share, 'control', bySavedDesc);
 }
 // backfill any shortfall (e.g. a stratum exhausted by caps) with the deepest
 // remaining corner-like cuts, so the total stays at target
