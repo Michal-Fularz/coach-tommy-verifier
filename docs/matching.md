@@ -178,10 +178,15 @@ becomes a reported cut when all of the following hold:
    matched at or after the gap end (`s[i1] >= cum[j2]`) *only after* seeing at
    least one prior fix at or before the gap start (`s[i] <= cum[j] + 5`). Then
    walk `i0` backward from `i1 - 1` to the nearest fix with
-   `s[i0] <= cum[j] + 5`. Because `s` is not globally sorted (pre-start
-   standing near the finish area, crossing loops, post-abandon returns to
-   start), this prevents bracketing a gap with fixes from a different visit to
-   the same location.
+   `s[i0] <= cum[j] + 5`, and continue walking `i0` backward across any
+   frozen-`s` off-course plateau (`s[i0 - 1] === s[i0]` while
+   `d[i0] > COVER_TOL`, created when `projectTrack` carries `prevBest.s`
+   forward beyond `CAND_R = 150 m`). Because `s` is not globally sorted
+   (pre-start standing near the finish area, crossing loops, post-abandon
+   returns to start), this prevents bracketing a gap with fixes from a
+   different visit to the same location while ensuring multi-kilometer
+   off-course bypasses and detours are measured from their true departure fix
+   rather than the last off-course fix right before rejoining.
 3. The ridden path between those fixes is at least **15 m**
    (`CUT_MIN_PATH`) — fixes must actually differ.
 4. The matched progress jump exceeds **1.2 ×** the ridden path (`CUT_RATIO`) —
@@ -248,7 +253,7 @@ node --test checks/load.test.mjs checks/layer0.test.mjs checks/rating.test.mjs
 node checks/reconstruct.test.mjs
 python3 checks/test_fit_reader.py
 python3 -m unittest checks.test_corridor
-node scripts/check_rating_regression.mjs   # compares against frozen rating export
+node scripts/check_rating_regression.mjs   # compares against pinned baseline ratings
 ```
 
 - `checks/layer0.test.mjs` — synthetic unit tests proving `bracketFixes`,

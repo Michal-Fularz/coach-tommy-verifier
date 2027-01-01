@@ -1,14 +1,20 @@
 // Regression check: run the CURRENT detector over every labeled rating
 // sample and report where its verdict disagrees with the human label.
 //
-// Run: node scripts/check_rating_regression.mjs [path/to/rating-export.json]
-// Default export path: ~/Desktop/rating-export.json (falls back to
-// ~/Downloads/rating-export.json). No dependencies. Uses the shared matching
-// core in src/matching.js directly. Exit code 1 if any CONTROL sample
-// (artefact-profile: saved>arc / chord>=500m / maxDt>120s in the queue)
-// is flagged again as probable/confirmed/uncertain — those are the
-// regression controls from docs/review §7b. Corner-like disagreements
-// are reported as tuning signal, not failures (yet).
+// Run: node scripts/check_rating_regression.mjs [path/to/ratings.json]
+// Default path: data/rating/ratings-2026-12-15-pinned.json (falls back to
+// ~/Desktop/rating-export.json or ~/Downloads/rating-export.json).
+// No dependencies. Uses the shared matching core in src/matching.js directly.
+//
+// Refuses unpinned (sample_id-only) exports when detector_hash is missing or
+// does not match data/rating/queue.json, preventing silent joins against a
+// renumbered queue. Self-contained pinned records (carrying event, rider_bib,
+// km, arc, and cut snapshot) work across queue rebuilds.
+//
+// Exit code 1 if any CONTROL sample (artefact-profile: saved>arc /
+// chord>=500m / maxDt>120s) is flagged again as probable/confirmed/uncertain
+// — those are the regression controls from docs/review §7b. Corner-like
+// disagreements are reported as tuning signal, not failures (yet).
 import { readFileSync, existsSync } from 'fs';
 import { createRequire } from 'module';
 import { homedir } from 'os';
@@ -24,26 +30,63 @@ const parseBundle = p => {
 };
 const queue = JSON.parse(readFileSync(join(root, 'data', 'rating', 'queue.json'), 'utf8'));
 const exportPath = process.argv[2] ||
-  [join(homedir(), 'Desktop', 'rating-export.json'),
+  [join(root, 'data', 'rating', 'ratings-2026-12-15-pinned.json'),
+   join(homedir(), 'Desktop', 'rating-export.json'),
    join(homedir(), 'Downloads', 'rating-export.json')].find(p => existsSync(p));
 if (!exportPath) { console.error('no rating export found (pass path as argument)'); process.exit(1); }
 const exp = JSON.parse(readFileSync(exportPath, 'utf8'));
 const ratings = exp.ratings || [];
 console.log(`queue detector_hash: ${queue.detector_hash}`);
-console.log(`export: ${exportPath} (${ratings.length} ratings)`);
+console.log(`export: ${exportPath} (${ratings.length} ratings, detector_hash=${exp.detector_hash || 'none'})`);
 
-// Match ratings to queue samples: prefer the pinned (event, bib, km, arc),
-// fall back to sample_id for pre-pinning exports.
+const hasPin = r => !!(r && r.event && r.rider_bib != null && r.km != null && r.arc != null);
+const hashMatchesQueue = !!(exp.detector_hash && queue.detector_hash && exp.detector_hash === queue.detector_hash);
+
+// Match ratings to samples:
+// 1. Self-contained pinned record (has pin + cut snapshot) works directly without
+//    relying on queue.json sample_ids (survives queue rebuilds).
+// 2. Pinned record without embedded cut snapshot matches queue.json by (event, bib, km, arc).
+// 3. Unpinned (sample_id-only) record is ONLY allowed when exp.detector_hash matches queue.json;
+//    otherwise abort so we never silently score scrambled sample_ids.
 const byPin = new Map(queue.samples.map(s => [`${s.event}|${s.rider_bib}|${s.cut.km}|${s.cut.arc}`, s]));
 const byId = new Map(queue.samples.map(s => [s.sample_id, s]));
 const labeled = [];
 let unmatched = 0;
+const unpinnedBlocked = [];
 for (const r of ratings) {
-  const s = (r.event ? byPin.get(`${r.event}|${r.rider_bib}|${r.km}|${r.arc}`) : null) || byId.get(r.sample_id);
+  if (hasPin(r) && r.cut) {
+    labeled.push({
+      r,
+      s: {
+        sample_id: r.sample_id, event: r.event, rider_bib: String(r.rider_bib),
+        population: r.population || null, stratum: r.stratum || null, cut: r.cut,
+      },
+    });
+    continue;
+  }
+  if (hasPin(r)) {
+    const s = byPin.get(`${r.event}|${r.rider_bib}|${r.km}|${r.arc}`);
+    if (s) { labeled.push({ r, s }); continue; }
+    unmatched++;
+    continue;
+  }
+  if (!hashMatchesQueue) {
+    unpinnedBlocked.push(r.sample_id || '(missing sample_id)');
+    continue;
+  }
+  const s = byId.get(r.sample_id);
   if (!s) { unmatched++; continue; }
   labeled.push({ r, s });
 }
-console.log(`matched ${labeled.length} ratings to queue samples (${unmatched} unmatched)`);
+if (unpinnedBlocked.length) {
+  console.error(
+    `FAIL: ${unpinnedBlocked.length} unpinned (sample_id-only) rating(s) cannot be matched safely ` +
+    `because export detector_hash (${exp.detector_hash || 'missing'}) != queue detector_hash (${queue.detector_hash}). ` +
+    `Use a pinned export (with event/rider_bib/km/arc) or data/rating/ratings-2026-12-15-pinned.json.`
+  );
+  process.exit(1);
+}
+console.log(`matched ${labeled.length} ratings (${unmatched} unmatched)`);
 
 // Run the current detector per needed event/rider, cache cuts by rider.
 const eventsNeeded = [...new Set(labeled.map(x => x.s.event))];
@@ -62,7 +105,9 @@ for (const name of eventsNeeded) {
   }
 }
 
-const isControl = s => s.cut.saved > s.cut.arc || s.cut.chord >= 500 || s.cut.maxDt > 120;
+const isControl = s => s.population ? s.population === 'control'
+  : s.stratum ? s.stratum === 'control'
+  : (s.cut.saved > s.cut.arc || s.cut.chord >= 500 || s.cut.maxDt > 120);
 let controlRegressions = 0, cornerDisagreements = 0;
 console.log('\n--- per-sample verdict vs label ---');
 for (const { r, s } of labeled) {
@@ -75,7 +120,7 @@ for (const { r, s } of labeled) {
   if (control && flagged) { controlRegressions++; note = '  <-- CONTROL REGRESSION'; }
   else if (!control && r.label === 'Clear cut' && !hit) { cornerDisagreements++; note = '  <-- corner-like clear cut no longer flagged'; }
   else if (!control && r.label === 'Rode course' && flagged) { cornerDisagreements++; note = '  <-- corner-like rode-course now flagged'; }
-  console.log(`${s.sample_id} [${control ? 'control' : 'corner'}] label="${r.label}" detector=${verdict} (queue conf=${s.cut.conf})${note}`);
+  console.log(`${s.sample_id} [${control ? 'control' : 'corner'}] label="${r.label}" detector=${verdict} (snapshot conf=${s.cut.conf})${note}`);
 }
 console.log(`\ncontrol regressions: ${controlRegressions}, corner-like disagreements: ${cornerDisagreements}`);
 if (controlRegressions) { console.error('FAIL: control samples flagged again'); process.exit(1); }

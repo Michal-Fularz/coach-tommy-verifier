@@ -328,7 +328,11 @@
   // in time order without latching onto pre-start finish-area fixes or late
   // loop/abandon returns: pick the earliest i1 >= cum[j2] after any prior fix
   // <= cum[j] + 5, then walk i0 backward from i1 - 1 to the nearest <= cum[j] + 5.
-  function bracketFixes(s, lo, hi) {
+  // When deviation series `d` is supplied, also walk i0 backward across any
+  // frozen-s off-course plateau (projectTrack carries prevBest.s forward while
+  // the rider is > CAND_R off-course) so i0 lands on the actual departure fix
+  // rather than the final off-course fix right before rejoining.
+  function bracketFixes(s, lo, hi, d) {
     let seenBefore = false, i1 = -1;
     for (let i = 0; i < s.length; i++) {
       if (seenBefore && s[i] >= hi) { i1 = i; break; }
@@ -336,7 +340,13 @@
     }
     if (i1 < 1) return null;
     for (let i = i1 - 1; i >= 0; i--) {
-      if (s[i] <= lo + 5) return [i, i1];
+      if (s[i] <= lo + 5) {
+        let i0 = i;
+        if (d) {
+          while (i0 > 0 && s[i0 - 1] === s[i0] && d[i0] > COVER_TOL) i0--;
+        }
+        return [i0, i1];
+      }
     }
     return null;
   }
@@ -352,7 +362,7 @@
       while (j2 < M - 1 && !proj.cover[j2]) j2++;
       const arc = cum[j2] - cum[j];
       if (arc >= CUT_MIN_ARC) {
-        const br = bracketFixes(s, cum[j], cum[j2]);
+        const br = bracketFixes(s, cum[j], cum[j2], proj.d);
         if (br) {
           const [i0, i1] = br;
           const arcJump = s[i1] - s[i0];

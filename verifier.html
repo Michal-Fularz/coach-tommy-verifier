@@ -1356,17 +1356,25 @@ function importRatings(file) {
     const byId = new Map(samples.map(s => [s.sample_id, s]));
     const pinMatches = (r, s) => r.event === s.event && String(r.rider_bib) === String(s.rider_bib) &&
       r.km === s.cut.km && r.arc === s.cut.arc;
+    const hasPin = r => !!(r.event && r.rider_bib != null && r.km != null && r.arc != null);
+    const queueHash = ratingState && ratingState.detectorHash;
+    const hashMatches = !!(data.detector_hash && queueHash && data.detector_hash === queueHash);
     let imported = 0, skipped = 0;
     for (const r of ratings) {
       if (!r) { skipped++; continue; }
       let target = null;
-      if (r.sample_id) {
-        const cand = byId.get(r.sample_id);
-        if (cand && (!r.event || pinMatches(r, cand))) target = cand;
-      }
-      if (!target && r.event) {
-        const cands = byPin.get(`${r.event}|${r.rider_bib}|${r.km}|${r.arc}`) || [];
-        target = cands.find(s => !!s.is_rerate === !!r.is_rerate) || cands[0] || null;
+      if (hasPin(r)) {
+        if (r.sample_id) {
+          const cand = byId.get(r.sample_id);
+          if (cand && pinMatches(r, cand)) target = cand;
+        }
+        if (!target) {
+          const cands = byPin.get(`${r.event}|${r.rider_bib}|${r.km}|${r.arc}`) || [];
+          target = cands.find(s => !!s.is_rerate === !!r.is_rerate) || cands[0] || null;
+        }
+      } else if (r.sample_id && hashMatches) {
+        // Unpinned (sample_id-only) records are only safe when detector_hash matches this exact queue.
+        target = byId.get(r.sample_id) || null;
       }
       if (!target) { skipped++; continue; }
       writeRating(target.sample_id, {
@@ -1378,10 +1386,11 @@ function importRatings(file) {
       });
       imported++;
     }
-    const hashWarn = data.detector_hash && ratingState && ratingState.detectorHash &&
-      data.detector_hash !== ratingState.detectorHash
-      ? ` WARNING: detector_hash mismatch (${data.detector_hash} vs queue ${ratingState.detectorHash}).`
-      : "";
+    const hashWarn = !data.detector_hash
+      ? ` WARNING: export has no detector_hash (unpinned records skipped to prevent sample_id mismatch).`
+      : queueHash && data.detector_hash !== queueHash
+        ? ` WARNING: detector_hash mismatch (${data.detector_hash} vs queue ${queueHash}).`
+        : "";
     setStatus(`Imported ${imported} rating${imported === 1 ? "" : "s"}` +
       (skipped ? ` (${skipped} skipped: no matching sample)` : "") + "." + hashWarn);
     if (ratingState && ratingState.samples.length)
