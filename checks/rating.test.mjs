@@ -210,6 +210,17 @@ test('importRatings refuses unpinned sample_id-only records when detector_hash i
   assert.match(getEl('ratingImportStatus').textContent, /detector_hash mismatch/i);
 });
 
+test('ratingOf ignores legacy unpinned localStorage entries so stale browser storage never collides', () => {
+  const { sb, storage, setState } = makeRatingSandbox();
+  setState({ samples: [SAMPLE], idx: 0, revealed: false, loading: false, targetCut: SAMPLE.cut, liveCut: SAMPLE.cut, detectorHash: 'livehash1' });
+  // Simulate a leftover pre-pinning Dec 15 record in browser localStorage (no event/bib/km/arc).
+  storage.set('verifier.rating.v1.' + SAMPLE.sample_id, JSON.stringify({
+    label: 'Clear cut', confidence: 'high', tags: [], note: 'stale',
+  }));
+  const res = vm.runInContext('ratingOf(ratingState.samples[0])', sb);
+  assert.equal(res, null, 'legacy unpinned localStorage entry must be ignored');
+});
+
 test('check_rating_regression.mjs refuses unpinned export without matching detector_hash', () => {
   const tmpPath = join(tmpdir(), `ct-unpinned-test-${Date.now()}.json`);
   writeFileSync(tmpPath, JSON.stringify({
