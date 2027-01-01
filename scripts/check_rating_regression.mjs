@@ -88,20 +88,26 @@ if (unpinnedBlocked.length) {
 }
 console.log(`matched ${labeled.length} ratings (${unmatched} unmatched)`);
 
-// Run the current detector per needed event/rider, cache cuts by rider.
-const eventsNeeded = [...new Set(labeled.map(x => x.s.event))];
+// Run the current detector only for needed event/rider pairs, cache cuts by rider.
+const bibsByEvent = new Map();
+for (const { s } of labeled) {
+  let bibs = bibsByEvent.get(s.event);
+  if (!bibs) { bibs = new Set(); bibsByEvent.set(s.event, bibs); }
+  bibs.add(String(s.rider_bib));
+}
 const cutsByRider = new Map();
-for (const name of eventsNeeded) {
+for (const [name, neededBibs] of bibsByEvent) {
   const data = parseBundle(join(root, 'data', 'app', `${name}.js`));
   const roads = parseBundle(join(root, 'data', 'app', `${name}.roads.js`));
   const roadGrid = M.buildRoadGrid(roads);
   const segGrid = M.buildSegGrid(data.course.points);
   const cum = M.courseCumulative(data.course.points);
   for (const rider of data.riders) {
-    if (String(rider.bib) === '0') continue;
+    const bib = String(rider.bib);
+    if (bib === '0' || !neededBibs.has(bib)) continue;
     const proj = M.projectTrack(rider.points, data.course.points, cum, segGrid);
     const { cuts } = M.detectCuts(rider.points, proj, data.course.points, cum, roadGrid);
-    cutsByRider.set(`${name}|${rider.bib}`, cuts);
+    cutsByRider.set(`${name}|${bib}`, cuts);
   }
 }
 
