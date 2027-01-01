@@ -261,7 +261,9 @@ node scripts/check_rating_regression.mjs   # compares against pinned baseline ra
   downgrade, valid dense cut confirmation, and fast-descent/switchback
   preservation.
 - `scripts/calibrate_downsample.mjs` — compares native 5 s ZS 2026 tracks with
-  30 s / 60 s downsampled versions to measure cadence sensitivity.
+  30 s / 60 s downsampled versions to measure cadence sensitivity (latest
+  calibration report:
+  [`docs/review/2027-01-01/cadence-calibration.md`](review/2027-01-01/cadence-calibration.md)).
 - `verifier.html?rating=1` — blinded single-cut review mode (highlights the
   active target cut, dims other cuts on the same rider, shows neutral scale
   facts and hover timestamps on platform GPS dots, and falls back to drawing
