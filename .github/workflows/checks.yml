@@ -33,3 +33,5 @@ jobs:
         run: python3 checks/test_fit_reader.py
       - name: Run corridor tests
         run: python3 -m unittest checks.test_corridor
+      - name: Run sledzkropki exporter tests
+        run: python3 -m unittest checks.test_export_sledzkropki
