@@ -42,16 +42,22 @@ The verifier avoids that in five plain-English steps:
    30 m/s, and a gap of more than 2 minutes without a GPS fix is treated as a
    signal dropout, not a probable shortcut.
 5. **Tell real shortcuts apart from GPS shortcuts.** A ~30 s tracker
-   straight-lines curves, drawing a chord straight across trees or fields. To
-   distinguish a real shortcut from a sparse-GPS artifact, the verifier checks
-   the middle of the bypass against OpenStreetMap roads and checks how
-   frequently fixes were recorded:
-   - **Confirmed (dark red):** follows a real road *and* has dense GPS fixes
-     (at most 10 s between fixes inside the cut).
-   - **Potential (light orange):** follows a road with sparse ~30 s fixes
-     (*probable*), sits in between (*uncertain*), or has no road / a >2 min
-     signal dropout (*artifact*) — always check manually, or upload a 1 s
-     Strava GPX/TCX in the sidebar for a definitive answer.
+   straight-lines curves, drawing a chord straight across trees or fields, and
+   GPS drift along a single road can pull fixes 35 m off-line without any
+   bypass road existing. To distinguish a real shortcut from a sparse-GPS or
+   drift artifact, the verifier checks the middle of the bypass against
+   OpenStreetMap **bypass** roads (excluding road segments that lie on the
+   official course itself) and checks both fix cadence and whether GPS actually
+   recorded fixes off-course:
+   - **Confirmed (dark red):** follows a separate bypass road, has at least one
+     intermediate fix off-course, *and* has dense GPS fixes (at most 10 s
+     between fixes inside the cut).
+   - **Potential (light orange):** follows a bypass road with intermediate
+     off-course fixes and sparse ~30 s cadence (*probable*), has only two
+     bracketing fixes with zero intermediate fixes off-course or partial road
+     support (*uncertain*), or has no bypass road / a >2 min signal dropout
+     (*artifact*) — always check manually, or upload a 1 s Strava GPX/TCX in
+     the sidebar for a definitive answer.
 
 ### What is actually enabled today (vs. rejected / offline)
 
@@ -71,7 +77,7 @@ flowchart LR
     B --> D["Actual-path coverage<br/>(30 m tolerance)"]
     D --> E["Uncovered runs >= 50 m<br/>+ bracketFixes (loop-safe)"]
     E --> F["Layer-0 sanity gate<br/>saved <= arc, path <= 15 m/s,<br/>progress <= 30 m/s"]
-    F -->|pass| G["Road check (mid 60%, 45 m)<br/>+ max fix gap (maxDt)"]
+    F -->|pass| G["Bypass-only road check (mid 60%, 45 m)<br/>+ off-course fix count + maxDt"]
     F -->|fail| H["Dropped (bug / wrap)"]
     G --> I["confirmed / probable /<br/>uncertain / artifact"]
 ```
@@ -211,16 +217,28 @@ the same terrain.
 
 ### 5. Confidence classification
 
-Two signals decide whether a cut is a real shortcut or an artifact:
+Three signals decide whether a cut is a real shortcut or an artifact:
 
-**Road fraction** — the middle **60 %** of the bypass path is sampled every
-~15 m, and each sample checks distance to the OSM road network within
-**45 m** (`ROAD_TOL`). The middle of the path is used deliberately: a chord
-that straightlines a curve of the *same* road is near that road at its ends
-but crosses terrain mid-way, while a real shortcut along another road stays
-on road throughout. The 45 m tolerance exists because tracker fixes can sit
-up to ~40 m off OSM geometry in the field; chords over forest with no road
-run 100 m+ away.
+**Bypass-only road fraction (`buildRoadGrid` + `distToRoad`)** — before indexing
+the event's OSM roads into `roadGrid`, any OSM road segment `[a, b]` that lies
+on the official course itself is excluded (`distToCourse ≤ 30 m` (`COVER_TOL`)
+at both endpoints `a`, `b` and midpoint `(a + b) / 2`). That way, parallel GPS
+drift along a single winding road cannot credit the course's own road as a
+shortcut road, while separate parallel or diagonal bypass roads (>30 m
+off-course) stay indexed. The middle **60 %** of the bypass path is then
+sampled every ~15 m, and each sample checks distance to the remaining bypass
+road network within **45 m** (`ROAD_TOL`). The middle of the path is used
+deliberately: a chord that leaves and rejoins the course is near junctions at
+its ends but crosses terrain mid-way if no bypass road exists, while a real
+shortcut along another road stays on a bypass road throughout. The 45 m
+tolerance exists because tracker fixes can sit up to ~40 m off OSM geometry in
+the field; chords over forest with no bypass road run 100 m+ away.
+
+**Off-course fix evidence (`i1 - i0`)** — when a candidate has only 2 bracketing
+fixes (`i1 - i0 ≤ 1`, zero intermediate fixes off-course), the GPS never
+actually placed the rider off the course; only a straight chord spans the gap.
+Such candidates stay visible (zero recall loss) but are capped at `uncertain`
+rather than `probable` or `confirmed`.
 
 **Fix cadence (`maxDt`)** — the largest time gap (in seconds without a GPS
 fix) between consecutive fixes inside the cut. Tracking platforms drop to
@@ -228,16 +246,17 @@ fix) between consecutive fixes inside the cut. Tracking platforms drop to
 making straight-lined corners ambiguous; gaps above **120 s** (`CUT_MAX_DT`,
 over 2 minutes without signal) are tracker dropouts, not probable shortcuts.
 
-Combining the two:
+Combining the three:
 
 | Condition | Class |
 |---|---|
 | Chord between bracketing fixes < 30 m | `artifact` (no real movement) |
 | Longest gap without signal `maxDt > 120 s` (`CUT_MAX_DT`) | `artifact` (signal dropout) |
-| Road fraction ≥ 80 % **and** `maxDt ≤ 10 s` | `confirmed` |
-| Road fraction ≥ 80 % **and** sparse fixes (`10 s < maxDt ≤ 120 s`) | `probable` |
-| Road fraction < 40 % (no road under the path) | `artifact` (straightlined curve) |
-| Otherwise | `uncertain` |
+| Bypass road fraction < 40 % (no separate bypass road under the path) | `artifact` (GPS drift / straightlined curve) |
+| Only 2 bracketing fixes (`i1 - i0 ≤ 1`, zero intermediate off-course fixes) | `uncertain` (capped — GPS never placed rider off-course) |
+| Bypass road fraction ≥ 80 %, ≥1 off-course fix, **and** `maxDt ≤ 10 s` | `confirmed` |
+| Bypass road fraction ≥ 80 %, ≥1 off-course fix, **and** sparse fixes (`10 s < maxDt ≤ 120 s`) | `probable` |
+| Otherwise (`40 % ≤ roadFrac < 80 %`) | `uncertain` |
 
 `confirmed` renders dark red; `probable`, `uncertain` and `artifact` render
 as light orange "potential — check manually" (artifact at lower opacity).

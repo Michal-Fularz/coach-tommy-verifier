@@ -1165,8 +1165,8 @@ function loadEvent(e, roads) {
   cache = new Map(); currentRider = null; activeCutKm = null;
   resetCopyLinkLabel();
   refreshCopyLink();
-  roadGrid = buildRoadGrid(roads);
   event.segGrid = buildSegGrid(e.course.points);
+  roadGrid = buildRoadGrid(roads, e.course.points, event.segGrid);
   courseCumulative();
   drawCourse();
   const box = document.getElementById("riders");

@@ -180,15 +180,69 @@
     return { CELL, idx };
   }
 
-  function buildRoadGrid(roads) {
+  function distToCourse(lat, lng, course, segGrid) {
+    if (!course || !segGrid) return Infinity;
+    const { CELL, idx } = segGrid;
+    const cx = Math.round(lat / CELL), cy = Math.round(lng / CELL);
+    let best = Infinity;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const l = idx.get((cx + dx) + ":" + (cy + dy));
+      if (!l) continue;
+      for (let i = 0; i < l.length; i++) {
+        const k = l[i];
+        const d = distPtSeg(lat, lng, course[k], course[k + 1]);
+        if (d < best) best = d;
+      }
+    }
+    return best;
+  }
+
+  // Exact boolean check for distToCourse(lat, lng, course, segGrid) <= tol:
+  // queries only segGrid cells reachable within tol and bbox-prunes before distPtSeg.
+  function nearCourse(lat, lng, course, segGrid, tol) {
+    const { CELL, idx } = segGrid;
+    const dLat = (tol + 2) / 110500;
+    const cosLat = Math.max(0.01, Math.cos(rad(Math.min(89.9, Math.abs(lat) + dLat))));
+    const dLng = (tol + 2) / (110500 * cosLat);
+    const x0 = Math.round((lat - dLat) / CELL), x1 = Math.round((lat + dLat) / CELL);
+    const y0 = Math.round((lng - dLng) / CELL), y1 = Math.round((lng + dLng) / CELL);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      const l = idx.get(x + ":" + y);
+      if (!l) continue;
+      for (let i = 0; i < l.length; i++) {
+        const k = l[i];
+        const a = course[k], b = course[k + 1];
+        if (lat < (a[0] < b[0] ? a[0] : b[0]) - dLat || lat > (a[0] > b[0] ? a[0] : b[0]) + dLat) continue;
+        if (lng < (a[1] < b[1] ? a[1] : b[1]) - dLng || lng > (a[1] > b[1] ? a[1] : b[1]) + dLng) continue;
+        if (distPtSeg(lat, lng, a, b) <= tol) return true;
+      }
+    }
+    return false;
+  }
+
+  function buildRoadGrid(roads, course, segGrid) {
     if (!roads || !roads.length) return null;
     const CELL = 0.005, idx = new Map(), segs = [];
+    const filterCourse = !!(course && segGrid);
     roads.forEach(w => {
       const pts = w.pts;
+      let aOn;
       for (let k = 0; k < pts.length - 1; k++) {
-        const si = segs.length;
-        segs.push([pts[k], pts[k + 1]]);
         const a = pts[k], b = pts[k + 1];
+        if (filterCourse) {
+          if (aOn === undefined) aOn = nearCourse(a[0], a[1], course, segGrid, COVER_TOL);
+          let bOn;
+          if (aOn) {
+            bOn = nearCourse(b[0], b[1], course, segGrid, COVER_TOL);
+            if (bOn && nearCourse((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, course, segGrid, COVER_TOL)) {
+              aOn = bOn;
+              continue;
+            }
+          }
+          aOn = bOn;
+        }
+        const si = segs.length;
+        segs.push([a, b]);
         const x0 = Math.round(Math.min(a[0], b[0]) / CELL), x1 = Math.round(Math.max(a[0], b[0]) / CELL);
         const y0 = Math.round(Math.min(a[1], b[1]) / CELL), y1 = Math.round(Math.max(a[1], b[1]) / CELL);
         for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
@@ -415,10 +469,13 @@
             }
             const roadFrac = nSamples ? onRoad / nSamples : 0;
             // Tracker dropouts (maxDt > CUT_MAX_DT) are downgraded to artifact
-            // rather than flagged probable/uncertain.
-            const conf = chord < 30 || maxDt > CUT_MAX_DT ? "artifact"
+            // rather than flagged probable/uncertain. A 2-fix gap (i1 - i0 <= 1,
+            // zero intermediate fixes off-course) never placed the rider off the
+            // course, so cap it at uncertain even when a road lies under the chord.
+            const conf = chord < 30 || maxDt > CUT_MAX_DT || roadFrac < 0.4 ? "artifact"
+                       : i1 - i0 <= 1 ? "uncertain"
                        : roadFrac >= 0.8 ? (maxDt <= 10 ? "confirmed" : "probable")
-                       : roadFrac < 0.4 ? "artifact" : "uncertain";
+                       : "uncertain";
             cuts.push({
               j0: j, j2, km: cum[j], arc, chord,
               saved: Math.round(saved), path: Math.round(pathLen),
@@ -479,7 +536,7 @@
     COVER_TOL, ROAD_TOL, CUT_MIN_ARC, CUT_MIN_PATH, CUT_RATIO,
     CUT_MAX_PATH_SPEED, CUT_MAX_PROGRESS_SPEED, CUT_MAX_DT, CONF_ORDER,
     medianCadence, reconstructTimes,
-    courseCumulative, buildSegGrid, buildRoadGrid, distToRoad,
+    courseCumulative, buildSegGrid, distToCourse, buildRoadGrid, distToRoad,
     projOnSeg, segAt, projectTrack, bracketFixes, detectCuts, analyze,
   };
 

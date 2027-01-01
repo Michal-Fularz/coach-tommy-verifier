@@ -69,8 +69,8 @@ const pool = [];
 for (const name of EVENTS) {
   const data = parseBundle(join(root, 'data', 'app', `${name}.js`));
   const roads = parseBundle(join(root, 'data', 'app', `${name}.roads.js`));
-  const roadGrid = M.buildRoadGrid(roads);
   const segGrid = M.buildSegGrid(data.course.points);
+  const roadGrid = M.buildRoadGrid(roads, data.course.points, segGrid);
   const cum = M.courseCumulative(data.course.points);
   for (const rider of data.riders) {
     if (String(rider.bib) === '0') continue;   // synthetic "Upload GPX here"
