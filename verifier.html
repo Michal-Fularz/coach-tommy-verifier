@@ -125,6 +125,53 @@
   .rate-nav button { flex: 1; cursor: pointer; font-size: 14px; padding: 8px 6px; min-height: 40px; }
   #ratingReveal { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; font-size: 13px; color: var(--muted); }
   #ratingReveal[hidden] { display: none; }
+  /* Event Triage & Course-Audit view (hidden in ?rating=1) */
+  #modeTabs { display: flex; gap: 6px; margin: 4px 0 8px; }
+  #modeTabs[hidden], #riderPane[hidden], #triagePane[hidden] { display: none; }
+  #modeTabs button { flex: 1; cursor: pointer; font-size: 14px; padding: 8px 10px; min-height: 44px; font-weight: 600; }
+  #modeTabs button.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .triage-card { border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 12px 14px; margin-top: 10px; }
+  .triage-card[hidden] { display: none; }
+  .triage-actions { display: flex; gap: 6px; align-items: center; }
+  .triage-btn-sm { font-size: 13px; padding: 6px 10px; min-height: 44px; cursor: pointer; white-space: nowrap; }
+  #triageProgress { height: 8px; background: #e8e2d8; border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  #triageProgress[hidden] { display: none; }
+  #triageProgressBar { height: 100%; width: 0; background: var(--teal); transition: width .15s; }
+  #triageSelected { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; }
+  #triageSelected[hidden] { display: none; }
+  .triage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; }
+  .triage-head h2 { margin: 0; }
+  .triage-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .triage-cluster { display: flex; align-items: stretch; gap: 6px; background: #fff; border: 1px solid #d5cfc5; border-left: 5px solid var(--teal); border-radius: 8px; padding: 4px; }
+  .triage-cluster.muted { opacity: .68; border-left-color: #9e9689; background: #f3f0ea; }
+  .triage-cluster-main { flex: 1; min-width: 0; text-align: left; cursor: pointer; font-size: 14px; padding: 6px 8px; min-height: 44px; border: 0; background: transparent; border-radius: 6px; }
+  .triage-cluster-main:hover { background: #f0ece4; }
+  .triage-cluster-title { display: block; font-weight: 600; color: #2b2b2b; }
+  .triage-cluster.muted .triage-cluster-title { text-decoration: line-through; color: var(--muted); }
+  .triage-cluster-sub { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .triage-mute-btn { font-size: 13px; padding: 6px 10px; min-height: 44px; flex-shrink: 0; cursor: pointer; align-self: center; }
+  .triage-rider { display: flex; flex-direction: column; align-items: stretch; width: 100%; text-align: left; padding: 10px 12px; min-height: 48px; cursor: pointer; gap: 4px; }
+  .triage-rider:hover { background: #f4f1eb; }
+  .triage-rider.confirmed { border-left: 5px solid var(--cut); }
+  .triage-rider.probable { border-left: 5px solid var(--warn); }
+  .triage-rider.uncertain { border-left: 5px solid #ffb74d; }
+  .triage-rider.muted-only { opacity: .72; }
+  .triage-rider.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .triage-rider.active .triage-sub { color: #d4e8eb; }
+  .triage-rider-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; font-weight: 600; }
+  .triage-sub { display: block; font-size: 12.5px; color: var(--muted); font-weight: 400; }
+  .triage-badge { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; padding: 2px 6px; border-radius: 4px; line-height: 1.3; }
+  .triage-badge.confirmed { background: var(--cut); color: #fff; }
+  .triage-badge.probable { background: var(--warn); color: #fff; }
+  .triage-badge.uncertain { background: #8a8378; color: #fff; }
+  .triage-badge.muted-tag { background: #e6e0d6; color: #5b544a; }
+  .triage-badge.fast-tag { background: #fdecea; color: var(--bad); border: 1px solid #f5c2c0; }
+  .triage-rider.active .triage-badge.fast-tag { background: #fff; color: var(--bad); border-color: #fff; }
+  .triage-filters { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+  .triage-filters label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; cursor: pointer; }
+  .triage-filters input[type=checkbox] { accent-color: var(--teal); width: 18px; height: 18px; flex-shrink: 0; }
+  #triageSummary table { font-size: 14px; margin-top: 6px; }
+  #triageSummary td:nth-child(2), #triageSummary td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -148,12 +195,10 @@
   <button id="backToEvents" type="button">&larr; Events</button>
   <div id="currentEvent" class="note" style="margin:2px 0 0"></div>
   <h1><img src="assets/icon.jpg" alt=""> Coach Tommy Verifier</h1>
-  <h2>Riders</h2>
-  <div id="ridersWrap">
-    <input type="search" id="riderSearch" placeholder="Search name or bib…" autocomplete="off">
-    <div id="riders"></div>
+  <div id="modeTabs" hidden>
+    <button type="button" id="tabRider" class="active">Rider</button>
+    <button type="button" id="tabTriage">Event triage</button>
   </div>
-  <button id="riderToggle" type="button" hidden>Change rider</button>
   <button id="copyLink" type="button" hidden>Copy link</button>
   <div id="ratingPanel" hidden>
     <h2 style="margin-top:0">Rating mode</h2>
@@ -186,6 +231,13 @@
     </div>
     <div id="ratingReveal" hidden></div>
   </div>
+  <div id="riderPane">
+  <h2>Riders</h2>
+  <div id="ridersWrap">
+    <input type="search" id="riderSearch" placeholder="Search name or bib…" autocomplete="off">
+    <div id="riders"></div>
+  </div>
+  <button id="riderToggle" type="button" hidden>Change rider</button>
   <div id="verdict" class="empty"><div class="vtitle">Select a rider to see the verdict.</div></div>
   <div id="evidence"></div>
   <details id="detailsBox">
@@ -231,10 +283,29 @@
     </div>
   </details>
   </div>
+  <div id="triagePane" hidden>
+    <div class="triage-card" id="triageScanBox">
+      <div class="triage-actions">
+        <button type="button" id="triageScanBtn" style="flex:1; cursor:pointer">Scan event</button>
+        <button type="button" id="triageCancelBtn" class="triage-btn-sm" hidden>Cancel</button>
+      </div>
+      <div id="triageProgress" hidden><div id="triageProgressBar"></div></div>
+      <div id="triageScanStatus" class="note" style="margin-top:6px"></div>
+    </div>
+    <div id="triageSelected" class="triage-card" hidden>
+      <span id="triageSelectedName" style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:600"></span>
+      <button type="button" id="triageOpenRider" class="triage-btn-sm">Rider details &rarr;</button>
+    </div>
+    <div id="triageSummary" hidden></div>
+    <div id="triageAudit" hidden></div>
+    <div id="triageRiders" hidden></div>
+  </div>
+  </div>
 </div>
 <div id="map"></div>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="src/matching.js"></script>
+<script src="src/triage.js"></script>
 <script src="data/app/events.js"></script>
 <script src="data/app/event_config.js"></script>
 <script>
@@ -284,6 +355,7 @@ L.tileLayer(window.VERIFIER_TILE_URL || "https://{s}.basemaps.cartocdn.com/raste
 const courseLayer = L.layerGroup().addTo(map);
 const ghostLayer = L.layerGroup().addTo(map);
 const cutsLayer = L.layerGroup().addTo(map);
+const triageLayer = L.layerGroup().addTo(map);
 const riderLayer = L.layerGroup().addTo(map);
 const pointsLayer = L.layerGroup().addTo(map);
 
@@ -422,6 +494,10 @@ function applyUploadedTrack(file) {
       setStatus(msg, warn);
     }
     uploaded.set(rider, { pts, msg, warn });
+    if (same && triageState && triageState.status === "done") {
+      refreshTriageView();
+      refreshRiderDots();
+    }
   }).catch(() => {
     if (event === targetEvent && currentRider === rider) setStatus(`Could not read ${file.name}.`, true);
   });
@@ -494,10 +570,17 @@ function fmtRoad(c, verbose) {
   if (c.beyondCorridor) return "outside 2 km road map";
   return verbose ? `on road: ${c.roadFrac}%` : `road ${c.roadFrac}%`;
 }
+function escHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 function fmtFastSpeed(c) {
-  if (!c || c.conf === "artifact" || !(c.dur > 0) || !(c.path > 0)) return "";
-  const kmh = Math.round((c.path / c.dur) * 3.6);
-  return kmh > Math.round(CUT_MAX_PATH_SPEED * 3.6) ? ` · avg ${kmh} km/h — fast / motorized` : "";
+  if (!CTTriage.isFastCut(c)) return "";
+  return ` · avg ${CTTriage.cutSpeedKmh(c)} km/h — fast / motorized`;
 }
 function isLongerBypass(c) {
   return !!(c && c.kind === "bypass" && c.saved <= 0);
@@ -857,15 +940,18 @@ function setActiveSource(source) {
   activeCutKm = null;
   resetCopyLinkLabel();
   redraw();
+  if (triageState && triageState.status === "done") refreshTriageView();
 }
 
 function selectRider(rider) {
+  triageLayer.clearLayers();
   document.querySelectorAll(".rider").forEach(el =>
     el.classList.toggle("active", el.dataset.name === riderKey(rider)));
   currentRider = rider;
   activeCutKm = null;
   resetCopyLinkLabel();
   refreshCopyLink();
+  syncTriageSelected();
   const wrap = document.getElementById("ridersWrap");
   if (wrap) wrap.classList.add("collapsed");
   const tog = document.getElementById("riderToggle");
@@ -1167,6 +1253,7 @@ function init() {
   if (srcU) srcU.onclick = () => setActiveSource("uploaded");
   const showGhost = document.getElementById("showGhost");
   if (showGhost) showGhost.onchange = () => redraw();
+  initTriageControls();
   const dl = readDeepLink();
   if (dl) {
     applyDeepLink(dl);
@@ -1178,6 +1265,7 @@ function init() {
 }
 
 function loadEvent(e, roads) {
+  triageSeq++;
   event = e;
   cache = new Map(); currentRider = null; activeCutKm = null;
   resetCopyLinkLabel();
@@ -1214,8 +1302,482 @@ function loadEvent(e, roads) {
   document.getElementById("stravaFile").disabled = true;
   document.getElementById("stravaFile").value = "";
   setStatus("Select a rider first.");
-  riderLayer.clearLayers(); ghostLayer.clearLayers(); cutsLayer.clearLayers(); cutLayers.clear(); pointsLayer.clearLayers();
+  riderLayer.clearLayers(); ghostLayer.clearLayers(); cutsLayer.clearLayers(); triageLayer.clearLayers(); cutLayers.clear(); pointsLayer.clearLayers();
   refreshSourceSwitch();
+  resetTriageForEvent();
+}
+
+// ---- Event triage & course audit (normal mode only; hidden in ?rating=1) ---
+const TRIAGE_CLUSTER_CAP = 8;
+const TRIAGE_RIDER_CAP = 50;
+let triageSeq = 0;         // monotonic generation guard for chunked scan cancellation
+let triageTab = "rider";   // "rider" | "triage"
+let triageState = null;    // { eventName, status, completed, total }
+const triageOpts = { includeUncertain: false, showMuted: false, showAllClusters: false, showAllRiders: false };
+const mutedFallback = new Map(); // eventName -> Set<string> when localStorage is blocked
+
+function mutedStorageKey(eventName) {
+  return "verifier.triage.muted.v1." + eventName;
+}
+function readMutedClusters(eventName) {
+  if (!eventName) return new Set();
+  try {
+    if (window.localStorage) {
+      const raw = window.localStorage.getItem(mutedStorageKey(eventName));
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr.filter(x => typeof x === "string"));
+      }
+      return new Set();
+    }
+  } catch (e) { /* blocked: fall through to in-session map */ }
+  return new Set(mutedFallback.get(eventName) || []);
+}
+function writeMutedClusters(eventName, idSet) {
+  if (!eventName) return;
+  const arr = [...idSet];
+  mutedFallback.set(eventName, new Set(arr));
+  try {
+    if (window.localStorage) {
+      const k = mutedStorageKey(eventName);
+      if (arr.length) window.localStorage.setItem(k, JSON.stringify(arr));
+      else if (typeof window.localStorage.removeItem === "function") window.localStorage.removeItem(k);
+      else window.localStorage.setItem(k, "[]");
+    }
+  } catch (e) { /* session-only */ }
+}
+function setSidebarTab(tab) {
+  if (ratingMode()) return;
+  triageTab = tab === "triage" ? "triage" : "rider";
+  if (triageTab === "rider") triageLayer.clearLayers();
+  const rp = document.getElementById("riderPane");
+  const tp = document.getElementById("triagePane");
+  const br = document.getElementById("tabRider");
+  const bt = document.getElementById("tabTriage");
+  if (rp) rp.hidden = triageTab !== "rider";
+  if (tp) tp.hidden = triageTab !== "triage";
+  if (br) br.classList.toggle("active", triageTab === "rider");
+  if (bt) bt.classList.toggle("active", triageTab === "triage");
+}
+function initTriageControls() {
+  if (ratingMode()) return;
+  const tabs = document.getElementById("modeTabs");
+  if (tabs) tabs.hidden = false;
+  const br = document.getElementById("tabRider");
+  if (br) br.onclick = () => setSidebarTab("rider");
+  const bt = document.getElementById("tabTriage");
+  if (bt) bt.onclick = () => setSidebarTab("triage");
+  const scanBtn = document.getElementById("triageScanBtn");
+  if (scanBtn) scanBtn.onclick = startTriageScan;
+  const cancelBtn = document.getElementById("triageCancelBtn");
+  if (cancelBtn) cancelBtn.onclick = cancelTriageScan;
+  const openBtn = document.getElementById("triageOpenRider");
+  if (openBtn) openBtn.onclick = () => setSidebarTab("rider");
+  setSidebarTab("rider");
+}
+function syncTriageSelected() {
+  const bar = document.getElementById("triageSelected");
+  const nameEl = document.getElementById("triageSelectedName");
+  if (bar) bar.hidden = ratingMode() || !currentRider;
+  if (nameEl && currentRider) nameEl.textContent = `Selected: #${currentRider.bib} ${currentRider.name}`;
+  document.querySelectorAll(".triage-rider").forEach(el => {
+    el.classList.toggle("active", !!currentRider && el.dataset.riderKey === riderKey(currentRider));
+  });
+}
+function renderTriageScanBox() {
+  const scanBtn = document.getElementById("triageScanBtn");
+  const cancelBtn = document.getElementById("triageCancelBtn");
+  const prog = document.getElementById("triageProgress");
+  const bar = document.getElementById("triageProgressBar");
+  const statusEl = document.getElementById("triageScanStatus");
+  if (!triageState) return;
+  const st = triageState;
+  const pct = st.total > 0 ? Math.min(100, Math.round((100 * st.completed) / st.total)) : 0;
+  if (bar) bar.style.width = pct + "%";
+  if (st.status === "scanning") {
+    if (scanBtn) { scanBtn.disabled = true; scanBtn.textContent = "Scanning…"; }
+    if (cancelBtn) cancelBtn.hidden = false;
+    if (prog) prog.hidden = false;
+    if (statusEl) statusEl.textContent = `Scanning ${st.completed} / ${st.total} riders…`;
+  } else if (st.status === "done") {
+    if (scanBtn) { scanBtn.disabled = st.total === 0; scanBtn.textContent = "Rescan"; }
+    if (cancelBtn) cancelBtn.hidden = true;
+    if (prog) prog.hidden = true;
+    if (statusEl) {
+      statusEl.textContent = st.total === 0
+        ? "No tracked participant riders in this event — select 'Upload GPX here' on the Rider tab to check a single track."
+        : `Scanned ${st.total} rider${st.total === 1 ? "" : "s"} locally in your browser.`;
+    }
+  } else if (st.status === "cancelled") {
+    if (scanBtn) { scanBtn.disabled = false; scanBtn.textContent = "Resume scan"; }
+    if (cancelBtn) cancelBtn.hidden = true;
+    if (prog) prog.hidden = false;
+    if (statusEl) statusEl.textContent = `Scan paused at ${st.completed} / ${st.total} riders (cached — click Resume scan to finish).`;
+  } else {
+    if (scanBtn) { scanBtn.disabled = st.total === 0; scanBtn.textContent = "Scan event"; }
+    if (cancelBtn) cancelBtn.hidden = true;
+    if (prog) prog.hidden = true;
+    if (statusEl) {
+      statusEl.textContent = st.total === 0
+        ? "No tracked participant riders in this event — select 'Upload GPX here' on the Rider tab to check a single track."
+        : `Ready to scan ${st.total} tracked rider${st.total === 1 ? "" : "s"} locally in your browser.`;
+    }
+  }
+}
+function resetTriageForEvent() {
+  if (ratingMode() || !event) return;
+  const realCount = (event.riders || []).filter(CTTriage.isRealRider).length;
+  triageState = { eventName: event.name, status: "idle", completed: 0, total: realCount };
+  triageOpts.showAllClusters = false;
+  triageOpts.showAllRiders = false;
+  renderTriageScanBox();
+  syncTriageSelected();
+  for (const id of ["triageSummary", "triageAudit", "triageRiders"]) {
+    const el = document.getElementById(id);
+    if (el) { el.replaceChildren(); el.hidden = true; }
+  }
+}
+function cancelTriageScan() {
+  if (ratingMode() || !triageState || triageState.status !== "scanning") return;
+  triageSeq++;
+  triageState.status = "cancelled";
+  refreshRiderDots();
+  renderTriageScanBox();
+}
+async function startTriageScan() {
+  if (ratingMode() || !event) return;
+  const targetEvent = event;
+  const realRiders = (targetEvent.riders || []).filter(CTTriage.isRealRider);
+  const seq = ++triageSeq;
+  triageLayer.clearLayers();
+  triageState = { eventName: targetEvent.name, status: "scanning", completed: 0, total: realRiders.length };
+  triageOpts.showAllClusters = false;
+  triageOpts.showAllRiders = false;
+  renderTriageScanBox();
+  const res = await CTTriage.runChunkedScan(
+    realRiders,
+    rider => { entryOf(rider, sourceOf(rider)); },
+    {
+      chunkSize: 8,
+      maxChunkMs: 45,
+      isCancelled: () => seq !== triageSeq || event !== targetEvent,
+      onProgress: (done, total) => {
+        if (seq !== triageSeq || event !== targetEvent || !triageState) return;
+        triageState.completed = done;
+        triageState.total = total;
+        renderTriageScanBox();
+      },
+    }
+  );
+  if (seq !== triageSeq || event !== targetEvent) return;
+  if (res.cancelled) {
+    triageState.status = "cancelled";
+    refreshRiderDots();
+    renderTriageScanBox();
+    return;
+  }
+  triageState.status = "done";
+  triageState.completed = res.completed;
+  refreshRiderDots();
+  renderTriageScanBox();
+  refreshTriageView();
+}
+function fmtClusterDelta(cl) {
+  return cl.isDetour
+    ? `Detour +${(-cl.medSaved).toLocaleString()} m longer`
+    : `Skipped arc · saved ${cl.medSaved.toLocaleString()} m`;
+}
+function fmtTierCounts(tc) {
+  const parts = [];
+  if (tc.confirmed) parts.push(`${tc.confirmed} confirmed`);
+  if (tc.probable) parts.push(`${tc.probable} probable`);
+  if (tc.uncertain) parts.push(`${tc.uncertain} uncertain`);
+  return parts.join(", ");
+}
+function flyToCluster(cl) {
+  if (!cl || !cl.repCut || !cl.repCut.latlngs || !cl.repCut.latlngs.length) return;
+  triageLayer.clearLayers();
+  const kmLabel = (cl.centerKm / 1000).toFixed(1);
+  const layer = L.polyline(cl.repCut.latlngs, {
+    color: "#00838f", weight: 7, opacity: .9,
+  }).addTo(triageLayer);
+  const popupHtml =
+    `<b>Course / reroute cluster</b><br>` +
+    `at km ${escHtml(kmLabel)} · ${escHtml(cl.riders)} / ${escHtml(cl.totalRiders)} riders (${escHtml(cl.pct)}%)<br>` +
+    `${escHtml(fmtClusterDelta(cl))} · median arc ${escHtml(cl.medArc)} m` +
+    (cl.muted ? `<br><i>Muted reroute</i>` : "");
+  layer.bindPopup(popupHtml, { maxWidth: Math.min(320, Math.max(220, window.innerWidth * 0.85)) });
+  map.flyToBounds(layer.getBounds(), { padding: [40, 40], maxZoom: 16 });
+  map.once("moveend", () => { if (triageLayer.hasLayer(layer)) layer.openPopup(); });
+}
+function toggleClusterMute(clusterId) {
+  if (ratingMode() || !event) return;
+  const muted = readMutedClusters(event.name);
+  if (muted.has(clusterId)) muted.delete(clusterId);
+  else muted.add(clusterId);
+  writeMutedClusters(event.name, muted);
+  refreshTriageView();
+}
+function unmuteAllClusters() {
+  if (ratingMode() || !event) return;
+  writeMutedClusters(event.name, new Set());
+  refreshTriageView();
+}
+function refreshTriageView() {
+  if (ratingMode() || !event || !triageState || triageState.status !== "done") return;
+  const realRiders = (event.riders || []).filter(CTTriage.isRealRider);
+  const entries = realRiders.map(rider => ({
+    rider,
+    cuts: entryOf(rider, sourceOf(rider)).cov.cuts,
+  }));
+  const mutedIds = readMutedClusters(event.name);
+  const report = CTTriage.analyzeEventTriage(entries, {
+    mutedIds,
+    includeUncertain: triageOpts.includeUncertain,
+    showMuted: triageOpts.showMuted,
+  });
+
+  // 1) Event Summary Metrics
+  const sumBox = document.getElementById("triageSummary");
+  if (sumBox) {
+    sumBox.replaceChildren();
+    sumBox.hidden = report.totalRiders === 0;
+    if (report.totalRiders > 0) {
+      const card = document.createElement("div");
+      card.className = "triage-card";
+      const title = document.createElement("div");
+      title.style.fontWeight = "700";
+      title.style.fontSize = "15px";
+      title.textContent = `${report.totalRiders} riders scanned · ${report.summary.flaggedPrimaryRiders} flagged (confirmed / probable)`;
+      card.appendChild(title);
+
+      const tbl = document.createElement("table");
+      const rows = [
+        ["Confirmed", report.summary.tiers.confirmed],
+        ["Probable", report.summary.tiers.probable],
+        ["Uncertain (2-fix sparse)", report.summary.tiers.uncertain],
+      ];
+      for (const [label, t] of rows) {
+        const tr = document.createElement("tr");
+        const td1 = document.createElement("td"); td1.textContent = label;
+        const td2 = document.createElement("td"); td2.textContent = `${t.riders} riders`;
+        const td3 = document.createElement("td"); td3.textContent = `${t.ratePer100.toFixed(1)} / 100`;
+        tr.append(td1, td2, td3);
+        tbl.appendChild(tr);
+      }
+      card.appendChild(tbl);
+
+      if (report.summary.mutedCutsCount > 0) {
+        const mutedNote = document.createElement("div");
+        mutedNote.className = "note";
+        mutedNote.style.marginTop = "6px";
+        mutedNote.textContent = `${report.summary.mutedCutsCount} reroute cut${report.summary.mutedCutsCount === 1 ? "" : "s"} muted (${report.summary.mutedRidersCount} rider${report.summary.mutedRidersCount === 1 ? "" : "s"} affected). Underlying rider tracks remain unchanged.`;
+        card.appendChild(mutedNote);
+      }
+
+      const caveat = document.createElement("div");
+      caveat.className = "note";
+      caveat.style.marginTop = "6px";
+      caveat.textContent = "Sparse platform flags are triage signals for manual inspection or requesting a 1 s GPX — not proof of cheating.";
+      card.appendChild(caveat);
+      sumBox.appendChild(card);
+    }
+  }
+
+  // 2) Course / Reroute Audit (strictly separate from individual rider triage)
+  const auditBox = document.getElementById("triageAudit");
+  if (auditBox) {
+    auditBox.replaceChildren();
+    auditBox.hidden = report.totalRiders === 0;
+    if (report.totalRiders > 0) {
+      const head = document.createElement("div");
+      head.className = "triage-head";
+      const h2 = document.createElement("h2");
+      h2.textContent = `Course / reroute audit (${report.clusters.length})`;
+      head.appendChild(h2);
+      if (mutedIds.size > 0) {
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "triage-btn-sm";
+        resetBtn.textContent = `Unmute all (${mutedIds.size})`;
+        resetBtn.onclick = unmuteAllClusters;
+        head.appendChild(resetBtn);
+      }
+      auditBox.appendChild(head);
+
+      const sub = document.createElement("div");
+      sub.className = "note";
+      sub.style.marginTop = "4px";
+      sub.textContent = "Locations where multiple riders diverged — check for race-day reroutes or GPX mismatches. Separate from individual rider flags.";
+      auditBox.appendChild(sub);
+
+      if (!report.clusters.length) {
+        const empty = document.createElement("div");
+        empty.className = "note";
+        empty.textContent = "No multi-rider course clusters detected in the active tier scope.";
+        auditBox.appendChild(empty);
+      } else {
+        const list = document.createElement("div");
+        list.className = "triage-list";
+        const visibleClusters = triageOpts.showAllClusters
+          ? report.clusters
+          : report.clusters.filter((cl, idx) => idx < TRIAGE_CLUSTER_CAP || cl.muted);
+        for (const cl of visibleClusters) {
+          const row = document.createElement("div");
+          row.className = "triage-cluster" + (cl.muted ? " muted" : "");
+
+          const mainBtn = document.createElement("button");
+          mainBtn.type = "button";
+          mainBtn.className = "triage-cluster-main";
+          mainBtn.onclick = () => flyToCluster(cl);
+
+          const titleEl = document.createElement("span");
+          titleEl.className = "triage-cluster-title";
+          titleEl.textContent = `km ${(cl.centerKm / 1000).toFixed(1)} — ${cl.riders} / ${cl.totalRiders} riders (${cl.pct}%)`;
+          mainBtn.appendChild(titleEl);
+
+          const subEl = document.createElement("span");
+          subEl.className = "triage-cluster-sub";
+          const tiersTxt = fmtTierCounts(cl.tierCounts);
+          subEl.textContent = `${fmtClusterDelta(cl)} · arc ${cl.medArc} m` + (tiersTxt ? ` · ${tiersTxt}` : "") + (cl.muted ? " · Muted" : "");
+          mainBtn.appendChild(subEl);
+
+          const muteBtn = document.createElement("button");
+          muteBtn.type = "button";
+          muteBtn.className = "triage-mute-btn";
+          muteBtn.textContent = cl.muted ? "Unmute" : "Mute reroute";
+          muteBtn.onclick = () => toggleClusterMute(cl.id);
+
+          row.append(mainBtn, muteBtn);
+          list.appendChild(row);
+        }
+        auditBox.appendChild(list);
+        if (visibleClusters.length < report.clusters.length) {
+          const moreBtn = document.createElement("button");
+          moreBtn.type = "button";
+          moreBtn.className = "triage-btn-sm";
+          moreBtn.style.width = "100%";
+          moreBtn.style.marginTop = "8px";
+          moreBtn.textContent = `Show all ${report.clusters.length} clusters`;
+          moreBtn.onclick = () => { triageOpts.showAllClusters = true; refreshTriageView(); };
+          auditBox.appendChild(moreBtn);
+        }
+      }
+    }
+  }
+
+  // 3) Rider Triage List
+  const ridersBox = document.getElementById("triageRiders");
+  if (ridersBox) {
+    ridersBox.replaceChildren();
+    ridersBox.hidden = report.totalRiders === 0;
+    if (report.totalRiders > 0) {
+      const head = document.createElement("div");
+      head.className = "triage-head";
+      const h2 = document.createElement("h2");
+      h2.textContent = `Rider triage (${report.riders.length})`;
+      head.appendChild(h2);
+      ridersBox.appendChild(head);
+
+      const filters = document.createElement("div");
+      filters.className = "triage-filters";
+
+      const mkCheck = (id, label, checked, onchange) => {
+        const lab = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox"; cb.id = id; cb.checked = checked;
+        cb.onchange = () => onchange(cb.checked);
+        lab.append(cb, document.createTextNode(label));
+        return lab;
+      };
+      filters.appendChild(mkCheck("triageIncludeUncertain", "Include uncertain (2-fix sparse)", triageOpts.includeUncertain, v => {
+        triageOpts.includeUncertain = v;
+        triageOpts.showAllClusters = false;
+        triageOpts.showAllRiders = false;
+        refreshTriageView();
+      }));
+      filters.appendChild(mkCheck("triageShowMuted", "Show muted reroutes", triageOpts.showMuted, v => {
+        triageOpts.showMuted = v;
+        triageOpts.showAllRiders = false;
+        refreshTriageView();
+      }));
+      ridersBox.appendChild(filters);
+
+      if (!report.riders.length) {
+        const empty = document.createElement("div");
+        empty.className = "note";
+        empty.textContent = "No riders match the current triage filter.";
+        ridersBox.appendChild(empty);
+      } else {
+        const list = document.createElement("div");
+        list.className = "triage-list";
+        const limit = triageOpts.showAllRiders ? report.riders.length : Math.min(TRIAGE_RIDER_CAP, report.riders.length);
+        for (let i = 0; i < limit; i++) {
+          const item = report.riders[i];
+          const r = item.rider;
+          const top = item.topCut;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "triage-rider " + item.bestTier +
+            (item.allMuted ? " muted-only" : "") +
+            (currentRider && riderKey(currentRider) === riderKey(r) ? " active" : "");
+          btn.dataset.riderKey = riderKey(r);
+          btn.onclick = () => {
+            selectRider(r);
+            flyToCut(top);
+          };
+
+          const topRow = document.createElement("span");
+          topRow.className = "triage-rider-top";
+
+          const tierBadge = document.createElement("span");
+          tierBadge.className = "triage-badge " + item.bestTier;
+          tierBadge.textContent = item.bestTier;
+          topRow.appendChild(tierBadge);
+
+          const nameSpan = document.createElement("span");
+          nameSpan.textContent = `${r.name} (#${r.bib}${hasUpload(r) ? " · GPX" : ""})`;
+          topRow.appendChild(nameSpan);
+
+          if (item.hasFast) {
+            const fastBadge = document.createElement("span");
+            fastBadge.className = "triage-badge fast-tag";
+            fastBadge.textContent = `avg ${item.fastMaxKmh} km/h — fast / motorized`;
+            topRow.appendChild(fastBadge);
+          }
+
+          if (item.allMuted) {
+            const mBadge = document.createElement("span");
+            mBadge.className = "triage-badge muted-tag";
+            mBadge.textContent = "muted reroute";
+            topRow.appendChild(mBadge);
+          }
+          btn.appendChild(topRow);
+
+          const subRow = document.createElement("span");
+          subRow.className = "triage-sub";
+          const moreTxt = item.cuts.length > 1 ? ` · ${item.cuts.length} cuts` : "";
+          subRow.textContent = `km ${(top.km / 1000).toFixed(1)} · arc ${Math.round(top.arc)} m · ${fmtSaved(top.saved)}${moreTxt}`;
+          btn.appendChild(subRow);
+
+          list.appendChild(btn);
+        }
+        ridersBox.appendChild(list);
+
+        if (!triageOpts.showAllRiders && report.riders.length > TRIAGE_RIDER_CAP) {
+          const moreBtn = document.createElement("button");
+          moreBtn.type = "button";
+          moreBtn.className = "triage-btn-sm";
+          moreBtn.style.width = "100%";
+          moreBtn.style.marginTop = "8px";
+          moreBtn.textContent = `Show all ${report.riders.length} riders`;
+          moreBtn.onclick = () => { triageOpts.showAllRiders = true; refreshTriageView(); };
+          ridersBox.appendChild(moreBtn);
+        }
+      }
+    }
+  }
+  syncTriageSelected();
 }
 
 // ---- Rating mode (?rating=1) ----------------------------------------------
@@ -1549,6 +2111,10 @@ function importRatings(file) {
 }
 function initRating() {
   refreshCopyLink();
+  const modeTabs = document.getElementById("modeTabs");
+  if (modeTabs) modeTabs.hidden = true;
+  const triagePane = document.getElementById("triagePane");
+  if (triagePane) triagePane.hidden = true;
   const panel = document.getElementById("ratingPanel");
   if (panel) panel.hidden = false;
   // normal-mode init() registers this; rating mode needs it too, or zooming

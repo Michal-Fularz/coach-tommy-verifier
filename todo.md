@@ -22,10 +22,6 @@ Active and upcoming work only. For completed items see
   pass `arcJump > 1.2 × path`).
 - [ ] Evaluate materiality gates (minimum `saved`/`depth`) and sparse-bend
   speed consistency (`vArc` vs. `vPath`) against the frozen 150 labels.
-- [ ] Build the **Event Triage & Course-Audit View**: chunked whole-event scan
-  reporting calibrated rates per 100 riders by tier alongside a separate
-  course/signage hotspot audit (with % of field denominators, never mixed into
-  individual rider cheating claims).
 
 ## Later / Deferred (gated — not needed now)
 

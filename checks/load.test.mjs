@@ -17,6 +17,7 @@ const m = html.match(/<script>\n("use strict";[\s\S]*)<\/script>/);
 if (!m) { console.error('cannot locate main inline script in verifier.html'); process.exit(1); }
 const APP_CODE = m[1];
 const MATCHING = readFileSync(join(root, 'src', 'matching.js'), 'utf8');
+const TRIAGE = readFileSync(join(root, 'src', 'triage.js'), 'utf8');
 const MANIFEST = readFileSync(join(root, 'data', 'app', 'events.js'), 'utf8');
 const CONFIG = readFileSync(join(root, 'data', 'app', 'event_config.js'), 'utf8');
 
@@ -80,6 +81,7 @@ function makeSandbox(delays = {}) {
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(MATCHING, sandbox);   // the static matching core <script> tag
+  vm.runInContext(TRIAGE, sandbox);     // the static triage core <script> tag
   vm.runInContext(MANIFEST, sandbox);   // the static manifest <script> tag
   vm.runInContext(CONFIG, sandbox);     // the static visibility-config <script> tag
   vm.runInContext(APP_CODE, sandbox);   // runs init() -> selectEvent(names[0])

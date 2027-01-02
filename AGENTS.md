@@ -59,7 +59,7 @@ match `brevet_niepodleglosci_2026_108`.)
   decides chooser defaults. Edit visibility in `event_config.js`, never by
   hand-editing the generated manifest.
 - **Run the checks before pushing** (also enforced in `.github/workflows/checks.yml`):
-  `node --test checks/load.test.mjs checks/layer0.test.mjs checks/rating.test.mjs checks/deeplink.test.mjs`,
+  `node --test checks/load.test.mjs checks/layer0.test.mjs checks/rating.test.mjs checks/deeplink.test.mjs checks/triage.test.mjs`,
   `node scripts/check_rating_regression.mjs`,
   `python3 checks/test_fit_reader.py`, `python3 -m unittest checks.test_corridor`,
   `python3 -m unittest checks.test_export_sledzkropki`, plus
