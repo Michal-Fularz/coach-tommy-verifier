@@ -379,18 +379,45 @@
     return { s, d, cover };
   }
 
-  // Find bracketing fixes (i0, i1) around an uncovered course gap [cum[j], cum[j2]]
-  // in time order without latching onto pre-start finish-area fixes or late
-  // loop/abandon returns: pick the earliest i1 >= cum[j2] after any prior fix
-  // <= cum[j] + 5, then walk i0 backward from i1 - 1 to the nearest <= cum[j] + 5.
-  // When deviation series `d` is supplied, also walk i0 backward and i1 forward
-  // across off-course fixes (d > COVER_TOL — both > CAND_R frozen-s plateaus and
-  // 31–150 m nudged-s fixes) while strictly preserving the bracket bounds
-  // (s[i0 - 1] <= lo + 5 and s[i1 + 1] >= hi), so i0/i1 land on the true
-  // departure and rejoin fixes without ever wrapping across pre-start/loop jumps.
-  function bracketFixes(s, lo, hi, d) {
-    let seenBefore = false, i1 = -1;
+  // Find the first fix where a rider wraps back into the start quarter after
+  // genuinely riding on the course ([25%, finishZone)) and reaching the finish
+  // zone. Returns that fix index (or s.length if no post-finish wrap occurs).
+  // Pre-start standing at a shared start/finish venue toggles between ~0 and
+  // ~courseLen without entering [25%, finishZone), so it never trips this guard,
+  // while late-starting trackers turning on anywhere before finishZone
+  // (including the final quarter >75%) are still protected.
+  function postFinishCutoff(s, courseLen) {
+    if (!courseLen || courseLen <= 0) return s.length;
+    const startZone = courseLen * 0.25;
+    const finishZone = courseLen - Math.min(1000, courseLen * 0.05);
+    let seenCourse = false, seenFinish = false;
     for (let i = 0; i < s.length; i++) {
+      const si = s[i];
+      if (!seenCourse) {
+        if (si >= startZone && si < finishZone) seenCourse = true;
+      } else if (!seenFinish) {
+        if (si >= finishZone) seenFinish = true;
+      } else if (si < startZone) {
+        return i;
+      }
+    }
+    return s.length;
+  }
+
+  // Find bracketing fixes (i0, i1) around an uncovered course gap [cum[j], cum[j2]]
+  // in time order without latching onto pre-start finish-area fixes, post-finish
+  // loop wraps (bounded by optional `end`), or late loop/abandon returns: pick
+  // the earliest i1 >= cum[j2] after any prior fix <= cum[j] + 5, then walk i0
+  // backward from i1 - 1 to the nearest <= cum[j] + 5. When deviation series `d`
+  // is supplied, also walk i0 backward and i1 forward across off-course fixes
+  // (d > COVER_TOL — both > CAND_R frozen-s plateaus and 31–150 m nudged-s fixes)
+  // while strictly preserving the bracket bounds (s[i0 - 1] <= lo + 5,
+  // s[i1 + 1] >= hi, and i1 < limit), so i0/i1 land on the true departure and
+  // rejoin fixes without ever wrapping across pre-start/post-finish/loop jumps.
+  function bracketFixes(s, lo, hi, d, end) {
+    const limit = end == null ? s.length : Math.min(end, s.length);
+    let seenBefore = false, i1 = -1;
+    for (let i = 0; i < limit; i++) {
       if (seenBefore && s[i] >= hi) { i1 = i; break; }
       if (s[i] <= lo + 5) seenBefore = true;
     }
@@ -400,7 +427,7 @@
         let i0 = i;
         if (d) {
           while (i0 > 0 && d[i0] > COVER_TOL && s[i0 - 1] <= lo + 5) i0--;
-          while (i1 < s.length - 1 && d[i1] > COVER_TOL && s[i1 + 1] >= hi) i1++;
+          while (i1 < limit - 1 && d[i1] > COVER_TOL && s[i1 + 1] >= hi) i1++;
         }
         return [i0, i1];
       }
@@ -410,6 +437,7 @@
 
   function detectCuts(pts, proj, course, cum, roadGrid) {
     const M = course.length, s = proj.s;
+    const raceEnd = postFinishCutoff(s, cum[M - 1]);
     const cuts = [];
     let coveredArc = 0;
     let j = 0;
@@ -419,7 +447,7 @@
       while (j2 < M - 1 && !proj.cover[j2]) j2++;
       const arc = cum[j2] - cum[j];
       if (arc >= CUT_MIN_ARC) {
-        const br = bracketFixes(s, cum[j], cum[j2], proj.d);
+        const br = bracketFixes(s, cum[j], cum[j2], proj.d, raceEnd);
         if (br) {
           const [i0, i1] = br;
           const arcJump = s[i1] - s[i0];
@@ -438,11 +466,14 @@
           // - saved <= arc (arcJump - pathLen <= arc): you cannot save more than
           //   the skipped arc itself. Catches HMM loop-wraps and bracket overshoot
           //   where arcJump far exceeds arc + pathLen.
-          // - pathSpeed <= 15 m/s: impossible ridden ground speed.
+          // - pathSpeed <= 15 m/s on 2-fix gaps only (i1 - i0 <= 1): rejects 2-fix
+          //   tracker timestamp-burst glitches where zero intermediate fixes prove
+          //   travel, without dropping real multi-fix fast descents or car rides.
           // - progressSpeed <= 30 m/s: catches teleports across loops even when
           //   pathLen is tiny, while allowing fast descents + switchback shortcuts.
+          const twoFix = (i1 - i0) <= 1;
           const plausible = saved <= arc &&
-            pathSpeed <= CUT_MAX_PATH_SPEED &&
+            (!twoFix || pathSpeed <= CUT_MAX_PATH_SPEED) &&
             progressSpeed <= CUT_MAX_PROGRESS_SPEED;
           // Stackable detection reasons:
           // - isShortcut: classic shortcut (course arc jump > CUT_RATIO * ridden path).
@@ -488,7 +519,6 @@
             // the road corridor, a 2-fix gap (zero intermediate off-course fixes)
             // never placed the rider off course, so cap it at uncertain.
             const beyondCorridor = (i1 - i0 >= 2) && maxDev > ROAD_CORRIDOR;
-            const twoFix = (i1 - i0) <= 1;
             const conf = chord < 30 || maxDt > CUT_MAX_DT ? "artifact"
                        : beyondCorridor ? (maxDt <= 10 ? "confirmed" : "probable")
                        : roadFrac >= 0.8 ? (twoFix ? "uncertain" : (maxDt <= 10 ? "confirmed" : "probable"))
@@ -555,7 +585,7 @@
     CUT_MAX_PATH_SPEED, CUT_MAX_PROGRESS_SPEED, CUT_MAX_DT, CONF_ORDER,
     medianCadence, reconstructTimes,
     courseCumulative, buildSegGrid, distToCourse, buildRoadGrid, distToRoad,
-    projOnSeg, segAt, projectTrack, bracketFixes, detectCuts, analyze,
+    projOnSeg, segAt, projectTrack, postFinishCutoff, bracketFixes, detectCuts, analyze,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

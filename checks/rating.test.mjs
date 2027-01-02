@@ -325,3 +325,90 @@ test('negative saved and beyondCorridor format cleanly when unblinded without le
   assert.match(evHtml, /outside 2 km road map/);
   assert.doesNotMatch(evHtml, /saved -955|road 5%/i);
 });
+
+test('fast / motorized speed cue appears only in non-blind views for >54 km/h non-artifact cuts', () => {
+  const { sb, polylines, getEl, setState, patchState } = makeRatingSandbox();
+  const fastCut = {
+    km: 159698, arc: 2449, saved: 777, depth: 324,
+    roadFrac: 100, maxDt: 30, conf: 'probable', kind: 'shortcut', beyondCorridor: false,
+    path: 1842, dur: 120, chord: 1819, // 55.26 km/h -> avg 55 km/h
+    latlngs: [[52.2, 16.9], [52.22, 16.92]],
+    chordCoords: [[52.2, 16.9], [52.22, 16.92]],
+    pathCoords: [[52.2, 16.9], [52.21, 16.91], [52.22, 16.92]],
+  };
+  const slowCut = { ...fastCut, km: 50000, path: 1200, dur: 120 }; // 36 km/h
+  const artifactFastCut = { ...fastCut, km: 60000, conf: 'artifact' };
+  const sample = {
+    sample_id: 'audit-korba2026-145', event: 'poznanska_korba_2026',
+    rider_bib: '145', rider_name: 'Fast Rider', is_rerate: false, cut: fastCut,
+  };
+
+  // Blind rating mode: speed cue must NOT leak in popup or #ratingFacts.
+  setState({ samples: [sample], idx: 0, revealed: false, loading: false, targetCut: fastCut, liveCut: fastCut, detectorHash: 'h1' });
+  vm.runInContext('drawCuts([ratingState.samples[0].cut]); renderRatingPanel();', sb);
+  assert.doesNotMatch(polylines[0].popup, /fast \/ motorized|km\/h/i);
+  assert.doesNotMatch(getEl('ratingFacts').textContent, /fast \/ motorized|km\/h/i);
+
+  // Revealed rating popup: shows cue.
+  polylines.length = 0;
+  patchState({ revealed: true });
+  vm.runInContext('saveRating({ label: "Clear cut" }); drawCuts([ratingState.samples[0].cut]);', sb);
+  assert.match(polylines[0].popup, /avg 55 km\/h — fast \/ motorized/);
+
+  // Normal non-rating mode: fast probable shows cue; slow (<=54 km/h) and artifact omit it.
+  polylines.length = 0;
+  setState(null);
+  sb.__cuts = [fastCut, slowCut, artifactFastCut];
+  vm.runInContext(
+    'drawCuts(__cuts); showStats({ name: "Fast Rider", bib: "145" }, [], { ridden: 10000, offDist: 2000, offTime: 120, driftDist: 0, maxDev: 1400, maxDevAt: 0, excursions: [], courseLen: 10000 }, { coveredArc: 7500 }, __cuts, "platform", 20);',
+    sb
+  );
+  // polylines holds [arc, path] per cut => indices 0, 2, 4
+  assert.match(polylines[0].popup, /avg 55 km\/h — fast \/ motorized/);
+  assert.doesNotMatch(polylines[2].popup, /fast \/ motorized/i);
+  assert.doesNotMatch(polylines[4].popup, /fast \/ motorized/i);
+  const evHtml = JSON.stringify(getEl('evidence').children);
+  assert.match(evHtml, /avg 55 km\/h — fast \/ motorized/);
+});
+
+test('check_rating_regression.mjs hard-fails on missed Clear cut and flagged verge-drift sample', () => {
+  const mkTmp = (tag, ratings) => {
+    const p = join(tmpdir(), `ct-reg-${tag}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+    writeFileSync(p, JSON.stringify({ schema_version: 2, detector_hash: 'test', ratings }));
+    return p;
+  };
+  // 1) Missed Clear cut: zimowy_szwung_2026_50 #56 @ km 48327 is unflagged -> must exit non-zero.
+  const missedCutPath = mkTmp('clearcut', [{
+    sample_id: 'test-missed-clearcut', event: 'zimowy_szwung_2026_50', rider_bib: '56',
+    km: 48327, arc: 3491, population: 'corner', label: 'Clear cut', confidence: 'high',
+    cut: { km: 48327, arc: 3491, saved: -29, depth: 80, roadFrac: 0, maxDt: 6, conf: 'not flagged', chord: 3523 },
+  }]);
+  // 2) Flagged verge-drift: zimowy_szwung_2026_50 #58 @ km 52354 is confirmed -> must exit non-zero.
+  const flaggedDriftPath = mkTmp('vergedrift', [{
+    sample_id: 'test-flagged-drift', event: 'zimowy_szwung_2026_50', rider_bib: '58',
+    km: 52354, arc: 321, population: 'verge-drift', label: 'Rode course', confidence: 'high',
+    cut: { km: 52354, arc: 321, saved: 217, depth: 160, roadFrac: 100, maxDt: 5, conf: 'not flagged', chord: 114 },
+  }]);
+  try {
+    assert.throws(
+      () => execFileSync(process.execPath, [join(root, 'scripts', 'check_rating_regression.mjs'), missedCutPath], { encoding: 'utf8', stdio: 'pipe' }),
+      err => {
+        const msg = (err.stderr || '') + (err.stdout || '');
+        assert.match(msg, /CLEAR CUT REGRESSION/);
+        assert.match(msg, /clear-cut miss/i);
+        return true;
+      }
+    );
+    assert.throws(
+      () => execFileSync(process.execPath, [join(root, 'scripts', 'check_rating_regression.mjs'), flaggedDriftPath], { encoding: 'utf8', stdio: 'pipe' }),
+      err => {
+        const msg = (err.stderr || '') + (err.stdout || '');
+        assert.match(msg, /VERGE-DRIFT REGRESSION/);
+        assert.match(msg, /verge-drift regression/i);
+        return true;
+      }
+    );
+  } finally {
+    for (const p of [missedCutPath, flaggedDriftPath]) { try { unlinkSync(p); } catch {} }
+  }
+});

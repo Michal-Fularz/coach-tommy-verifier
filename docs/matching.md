@@ -75,8 +75,8 @@ flowchart LR
     A["GPS fixes<br/>(platform or 1 s upload)"] --> B["HMM Viterbi match<br/>(1D course polyline)"]
     B --> C["Deviation series<br/>(median-5 + Otsu T)"]
     B --> D["Actual-path coverage<br/>(30 m tolerance)"]
-    D --> E["Uncovered runs >= 50 m<br/>+ bracketFixes (loop-safe)"]
-    E --> F["Layer-0 sanity gate<br/>saved <= arc, path <= 15 m/s,<br/>progress <= 30 m/s"]
+    D --> E["Uncovered runs >= 50 m<br/>+ postFinishCutoff &amp; bracketFixes"]
+    E --> F["Layer-0 sanity gate<br/>saved <= arc, 2-fix path <= 15 m/s,<br/>progress <= 30 m/s"]
     F -->|pass| G["Bypass-only road check (mid 60%, 45 m)<br/>+ off-course fix count + maxDt"]
     F -->|fail| H["Dropped (bug / wrap)"]
     G --> I["confirmed / probable /<br/>uncertain / artifact"]
@@ -180,21 +180,36 @@ becomes a reported cut when all of the following hold:
 
 1. The uncovered course arc is at least **50 m** (`CUT_MIN_ARC`) — shorter
    gaps are GPS noise.
-2. **Loop-safe bracketing (`bracketFixes`)**: find the *earliest* fix `i1`
+2. **Loop-safe bracketing (`postFinishCutoff` + `bracketFixes`)**: first,
+   `postFinishCutoff(s, courseLen)` computes a per-rider end bound once in
+   $O(n)$: on single-lap courses (all bundled routes are single-lap 1D polylines
+   `0 → courseLen`), once a rider has genuinely ridden on the course
+   (`25% ≤ s < finishZone`, where
+   `finishZone = courseLen − min(1000 m, 5% · courseLen)`), reached
+   `finishZone`, and then wrapped backward below `25%` of the course (e.g.
+   getting in a car at finish and driving home past the start), scanning stops
+   at that wrap index so post-finish movement is never bracketed as a race cut.
+   Pre-start standing at a shared start/finish venue toggles between `~0` and
+   `~courseLen` without entering `[25%, finishZone)`, so it never trips the
+   guard, while late-starting trackers turning on anywhere before `finishZone`
+   (including the final quarter) are still protected. Known boundaries: tracks
+   that turn on inside `finishZone` itself, jump directly from `<25%` to
+   `≥finishZone`, or finish `>1 km` before the polyline end are outside this
+   guard. Within `0..raceEnd`, `bracketFixes` finds the *earliest* fix `i1`
    matched at or after the gap end (`s[i1] >= cum[j2]`) *only after* seeing at
    least one prior fix at or before the gap start (`s[i] <= cum[j] + 5`). Then
    walk `i0` backward from `i1 - 1` to the nearest fix with
    `s[i0] <= cum[j] + 5`. When the deviation series `d` is supplied, also walk
    `i0` backward (`while (i0 > 0 && d[i0] > COVER_TOL && s[i0 - 1] <= lo + 5)`)
-   and `i1` forward (`while (i1 < s.length - 1 && d[i1] > COVER_TOL && s[i1 + 1] >= hi)`)
+   and `i1` forward (`while (i1 < limit - 1 && d[i1] > COVER_TOL && s[i1 + 1] >= hi)`)
    across off-course fixes — covering both `> CAND_R` frozen-`s` plateaus and
    `31–150 m` off-course fixes where HMM nudges `s` slightly, while strictly
    preserving the bracket bounds so `i1` never wraps across a pre-start
-   finish-area jump into the race start. Because `s` is not globally sorted
-   (pre-start standing near the finish area, crossing loops, post-abandon
-   returns to start), this prevents bracketing a gap with fixes from a
-   different visit to the same location while measuring bypasses and detours
-   from their true departure to rejoin fixes.
+   finish-area jump or past `raceEnd`. Because `s` is not globally sorted
+   (pre-start standing near the finish area, crossing loops, post-finish wraps,
+   post-abandon returns to start), this prevents bracketing a gap with fixes
+   from a different visit to the same location while measuring bypasses and
+   detours from their true departure to rejoin fixes.
 3. The ridden path between those fixes is at least **15 m**
    (`CUT_MIN_PATH`) — fixes must actually differ.
 4. **Layer-0 physical sanity gate (bug-class invariants, no threshold tuning):**
@@ -202,12 +217,18 @@ becomes a reported cut when all of the following hold:
      meters than the entire skipped section. Rejects HMM loop-wraps (e.g.
      skipping 180 km while reporting 314 km saved) and dense bracket overshoot
      (e.g. 5 s cut with 206 m saved on a 133 m arc).
-   - **`pathLen / durGap <= 15 m/s`** (`CUT_MAX_PATH_SPEED`): rejects
-     impossible ridden ground speed (54 km/h average over the gap).
+   - **`pathLen / durGap <= 15 m/s` on 2-fix gaps only (`i1 - i0 <= 1`)**
+     (`CUT_MAX_PATH_SPEED`, 54 km/h): rejects 2-fix tracker timestamp-burst
+     glitches where zero intermediate fixes exist to prove travel. Multi-fix
+     rides (`i1 - i0 >= 2`) are **not** capped on `pathSpeed`, so fast descents
+     and motorized/car pickups remain visible to organizers; in non-blind
+     `verifier.html` views (cut popups and sidebar rows, excluding `artifact`
+     cuts and blind `?rating=1` mode), any cut averaging above 54 km/h displays
+     `avg N km/h — fast / motorized`.
    - **`arcJump / durGap <= 30 m/s`** (`CUT_MAX_PROGRESS_SPEED`): rejects
      HMM teleports across loops even when the rider barely moved (`pathLen`
-     is tiny), while keeping fast descents and switchback cuts (108 km/h
-     course-progress ceiling).
+     is tiny), while keeping fast descents, switchback cuts, and multi-fix
+     motorized rides (108 km/h course-progress ceiling).
 5. **Stackable detection reasons (`kind: "shortcut" | "bypass"`)**: once
    Layer-0 physics and `CUT_MIN_PATH` pass, a run is reported if **either**:
    - **Shortcut (`isShortcut`)**: the matched progress jump exceeds **1.2 ×**

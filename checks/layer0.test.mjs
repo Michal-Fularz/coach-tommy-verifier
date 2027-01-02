@@ -455,3 +455,98 @@ test('buildRoadGrid(roads, course, segGrid) keeps separate parallel and diagonal
   assert.equal(sparseRes.cuts[0].roadFrac, 100);
   assert.equal(sparseRes.cuts[0].conf, 'probable');
 });
+
+test('multi-fix fast ride (>15 m/s pathSpeed, <=30 m/s progressSpeed) is kept while 2-fix burst and >30 m/s teleport stay rejected', () => {
+  // 2,400 m U-shaped course arc bypassed by a 1,800 m straight road:
+  // (0,0) -> (0,300) -> (1800,300) -> (1800,0) -> (2000,0)
+  const course = [pt(0, 0), pt(0, 300), pt(1800, 300), pt(1800, 0), pt(2000, 0)].map(([a, b]) => [a, b]);
+  const cum = M.courseCumulative(course);
+  const segGrid = M.buildSegGrid(course);
+  const roadGrid = M.buildRoadGrid(
+    [{ pts: [[LAT0, LNG0], [LAT0, LNG0 + 2000 / M_PER_LNG]], t: 'secondary' }],
+    course, segGrid
+  );
+  const cover = new Uint8Array([0, 0, 0, 1]);
+
+  // 1) Multi-fix (5 fixes, 30 s cadence, 1800 m / 100 s = 18 m/s = 64.8 km/h; progressSpeed = 24 m/s <= 30 m/s) -> kept as probable.
+  const ptsFast = [
+    pt(0, 0, 0), pt(450, 0, 25), pt(900, 0, 50), pt(1350, 0, 75), pt(1800, 0, 100), pt(2000, 0, 120),
+  ];
+  const projFast = { s: [0, 0, 0, 0, cum[3], cum[4]], d: [0, 300, 300, 300, 0, 0], cover };
+  const resFast = M.detectCuts(ptsFast, projFast, course, cum, roadGrid);
+  assert.equal(resFast.cuts.length, 1);
+  assert.equal(resFast.cuts[0].conf, 'probable');
+  assert.ok(resFast.cuts[0].path / resFast.cuts[0].dur > M.CUT_MAX_PATH_SPEED);
+
+  // 2) 2-fix timestamp-burst glitch (i1 - i0 === 1, 1800 m / 100 s = 18 m/s > 15 m/s) -> still rejected.
+  const ptsBurst = [pt(0, 0, 0), pt(1800, 0, 100), pt(2000, 0, 120)];
+  const projBurst = { s: [0, cum[3], cum[4]], d: [0, 0, 0], cover };
+  const resBurst = M.detectCuts(ptsBurst, projBurst, course, cum, roadGrid);
+  assert.equal(resBurst.cuts.length, 0);
+
+  // 3) Multi-fix teleport exceeding progressSpeed > 30 m/s (2400 m / 60 s = 40 m/s) -> still rejected.
+  const ptsTeleport = [
+    pt(0, 0, 0), pt(600, 0, 20), pt(1200, 0, 40), pt(1800, 0, 60), pt(2000, 0, 80),
+  ];
+  const projTeleport = { s: [0, 0, 0, cum[3], cum[4]], d: [0, 300, 300, 0, 0], cover };
+  const resTeleport = M.detectCuts(ptsTeleport, projTeleport, course, cum, roadGrid);
+  assert.equal(resTeleport.cuts.length, 0);
+});
+
+test('postFinishCutoff and detectCuts block post-finish loop wraps without breaking pre-start standing or mid-race crossings', () => {
+  const L = 100000;
+  // 1) Late mid-course turn-on (like korba2024 #94) -> finish -> wrap into start quarter -> cutoff at wrap fix.
+  const sMidStart = [24000, 40000, 70000, 99800, 99950, 200, 3000, 8000];
+  assert.equal(M.postFinishCutoff(sMidStart, L), 5);
+
+  // 2) Late turn-on in final quarter (>75%, below finishZone) -> finish -> wrap -> cutoff at wrap fix.
+  const sLateQuarter = [80000, 90000, 99500, 150, 5000];
+  assert.equal(M.postFinishCutoff(sLateQuarter, L), 3);
+
+  // 3) Pre-start standing oscillating between s=0 and finish line (never entering [25%, finishZone)) -> no cutoff.
+  const sPreStart = [0, 99900, 10, 99850, 50, 2000, 30000, 60000, 99900];
+  assert.equal(M.postFinishCutoff(sPreStart, L), sPreStart.length);
+
+  // 4) Mid-race crossing glitch before finishZone (like zs100 #105 at 94.7% -> 3% -> 94.8%) -> no cutoff.
+  const sMidCross = [0, 30000, 70000, 94700, 3000, 94800, 99950];
+  assert.equal(M.postFinishCutoff(sMidCross, L), sMidCross.length);
+
+  // 5) Closed-loop finish-line re-entry after completing a genuine lap truncates post-finish fixes.
+  const sClosedLoop = [10, 30000, 60000, 99900, 15, 4000, 8000];
+  assert.equal(M.postFinishCutoff(sClosedLoop, L), 4);
+
+  // 6) End-to-end detectCuts: rider starts mid-course, finishes, wraps to start, drives home fast across early gap -> 0 cuts.
+  // 2,000 m course with an early uncovered 300 m U-bend at km 0..300 m.
+  const course = [
+    pt(0, 0), pt(0, 100), pt(100, 100), pt(100, 0), pt(900, 0), pt(1800, 0),
+  ].map(([a, b]) => [a, b]);
+  const cum = M.courseCumulative(course);
+  const segGrid = M.buildSegGrid(course);
+  const roadGrid = M.buildRoadGrid(
+    [{ pts: [[LAT0, LNG0], [LAT0, LNG0 + 1800 / M_PER_LNG]], t: 'secondary' }],
+    course, segGrid
+  );
+  const cover = new Uint8Array([0, 0, 0, 1, 1]); // early U-bend uncovered; rest covered
+  // Rider starts at s=600 m (30%), rides to finish (s=2000 m), wraps to s=0, drives home across y=0 at 60 km/h.
+  const ptsPost = [
+    pt(400, 0, 0), pt(900, 0, 60), pt(1800, 0, 180),
+    pt(0, 0, 210), pt(50, 0, 213), pt(100, 0, 216), pt(200, 0, 222),
+  ];
+  const projPost = {
+    s: [600, 1100, cum[5], 0, 0, 300, 400],
+    d: [0, 0, 0, 0, 100, 0, 0],
+    cover,
+  };
+  assert.equal(M.detectCuts(ptsPost, projPost, course, cum, roadGrid).cuts.length, 0);
+});
+
+test('bracketFixes(..., end) stops forward scan and off-course i1 walkback strictly before end', () => {
+  const s = [0, 95, 410, 420, 430, 500];
+  const d = [2, 5, 80, 75, 60, 4];
+  // Without end, i1 walks forward across off-course fixes 2..4 to fix 5.
+  assert.deepEqual(M.bracketFixes(s, 100, 400, d), [1, 5]);
+  // With end = 4 (post-finish wrap at fix 4), i1 walkback MUST stop at 3 (limit - 1).
+  assert.deepEqual(M.bracketFixes(s, 100, 400, d, 4), [1, 3]);
+  // With end = 2, i1 = 2 is at/past cutoff so gap cannot bracket.
+  assert.equal(M.bracketFixes(s, 100, 400, d, 2), null);
+});
