@@ -7,6 +7,17 @@ enduring goals see [`docs/product-vision.md`](docs/product-vision.md).
 
 ## 2027-01-02
 
+- [x] **Event Triage & Course-Audit View**: added pure classic-UMD
+  [`src/triage.js`](src/triage.js) and the opt-in **Event triage** sidebar tab
+  in [`verifier.html`](verifier.html) (strictly hidden in blind `?rating=1`
+  mode, zero changes to [`src/matching.js`](src/matching.js)) featuring a
+  chunked, cancellable whole-event scan that warms the rider cache, unmuted
+  rates per 100 riders by tier with honest Stage 1 triage copy, a separate
+  **Course / reroute audit** using 250 m midpoint clustering with symmetric
+  lower-median outlier-arc guards, `% of field` denominators, map arc
+  highlights, and per-event `localStorage` reroute muting, plus a ranked
+  **Rider triage** list jumping straight to cuts and updating shareable deep
+  links; locked with [`checks/triage.test.mjs`](checks/triage.test.mjs) in CI.
 - [x] **Multi-fix speed cap removal, post-finish loop-wrap guard & 61-sample CI regression suite**:
   scoped `CUT_MAX_PATH_SPEED` (`15 m/s`) in [`src/matching.js`](src/matching.js)
   strictly to 2-fix gaps (`i1 - i0 <= 1`) so real multi-fix fast descents and

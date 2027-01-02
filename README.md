@@ -25,6 +25,13 @@ stats panel summarizes distance, coverage, off-course time and cuts. Use
 **Copy link** in the sidebar to share a direct deep link to the selected
 event, rider, and inspected cut (`?event=...&rider=...&cut=...`).
 
+For organizers reviewing a full field, switch to the **Event triage** tab in
+the sidebar and click **Scan event** to run a chunked whole-event scan locally
+in the browser. It separates a **Course / reroute audit** (locations where
+multiple riders diverged, with `% of field` denominators and per-event
+**Mute reroute** toggles) from the ranked **Rider triage** list and tier rates
+per 100 riders.
+
 Platform tracking can drop to ~30 s updates, which makes corner cuts
 ambiguous. To verify a rider properly, upload their 1 s Strava export
 (GPX/TCX) via **Strava file (1 s GPS)** in the sidebar — the file is

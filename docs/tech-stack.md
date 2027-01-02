@@ -41,6 +41,9 @@ Basemaps (see [Hosting](#hosting)):
 - `src/matching.js` — pure course-matching algorithm (HMM / Viterbi), cut
   detection, and untimed track reconstruction, loaded as a classic script by
   `verifier.html` and imported directly by Node checks.
+- `src/triage.js` — pure whole-event triage aggregator, 250 m midpoint
+  course/reroute clustering, and chunked scan runner, loaded alongside
+  `src/matching.js` by `verifier.html` and Node checks.
 - `index.html` — redirect stub to `verifier.html` (the Coach Tommy hub
   lives in the separate `coach-tommy` repo and links here).
 - `vendor/leaflet/` — vendored Leaflet (CSS + JS + images); no external CDN, so
